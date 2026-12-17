@@ -228,7 +228,10 @@ function init(container, g, onTile){
     rayc = new THREE.Raycaster(); ptr = new THREE.Vector2();
     renderer.domElement.addEventListener('pointerdown', onPointer);
     new ResizeObserver(resize).observe(container);
-    if (document.fonts && document.fonts.load) document.fonts.load(`40px Jua`).then(() => { fontReady = true; if (G) update(G); scene.userData.sea.material.map = oceanTex(); scene.userData.sea.material.needsUpdate = true; }).catch(() => {});
+    // 한글 글꼴(Jua)은 글자 묶음별로 늦게 받아지므로, 받을 때마다 칸 그림을 다시 그려요
+    const redraw = () => { fontReady = (fontReady | 0) + 1; if (G) update(G); const sm = scene.userData.sea.material; sm.map.dispose(); sm.map = oceanTex(); sm.needsUpdate = true; };
+    let rt = 0; const later = () => { clearTimeout(rt); rt = setTimeout(redraw, 150); };
+    if (document.fonts) { document.fonts.addEventListener('loadingdone', later); document.fonts.load('40px Jua', '주사위세계여행하노이서울 0123456789').then(later).catch(() => {}); }
     renderer.setAnimationLoop(loop);
   } else if (renderer.domElement.parentNode !== container) container.appendChild(renderer.domElement);
   // 말 다시 만들기
