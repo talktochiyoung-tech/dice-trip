@@ -1,6 +1,9 @@
 // 주사위 세계여행 — 3D 쿼터뷰 보드 (Three.js). 바다·섬·칸·건물·말·주사위를 전부 코드로 만들어요 (외부 그림 파일 없음).
 // 화면(ui.js)이 부르는 것: init, update, setTok, step, highlight, setPick, roll, setCurrent, view, coins, screenPos, thumb
 import * as THREE from '../vendor/three.module.min.js';
+import { makeLandmark, landmarkName as lmCodeName } from './landmarks3d.js';
+import { CHAR, LMF, load, ready, fit } from './models3d.js';
+const landmarkName = pos => LMF[pos] ? LMF[pos][1] : lmCodeName(pos);
 
 const E = window.Engine;
 const NT = 40;
@@ -213,7 +216,15 @@ const WIN = {};
 function wallMat(cols, rows, wall){ const k = cols + ':' + rows + wall; if (!WIN[k]) WIN[k] = mat('#fff', { map: windowTex(cols, rows, wall), roughness: .5 }); return WIN[k]; }
 function walls(w, h, d, cols, rows, wall, roof){ const sm = wallMat(cols, rows, wall), tm = mat(roof || wall); return new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [sm, sm, tm, tm, sm, sm]); }
 // 건물: 0 땅(깃발) · 1 집 · 2 빌딩 · 3 호텔. 주인 색으로 칠해요
-function building(level, color){
+function building(level, color, pos){
+  if (level === 4 && pos != null) { // 도시마다 진짜 랜드마크 + 빛 고리 (받아 둔 3D 모델이 있으면 그걸로)
+    const f = LMF[pos], model = f && ready(f[0]) ? fit(f[0], .95, .72, 1.75) : null;
+    const g = makeLandmark(pos, color, model);
+    if (f && !model) { g.userData.pending = true; load(f[0]).then(o => { if (!o) return; for (const tl of tiles) if (tl.bld === g) {
+      const nb = building(4, color, pos); nb.position.copy(g.position); nb.rotation.copy(g.rotation); scene.remove(g); scene.add(nb); tl.bld = nb; } }); }
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(.5, .018, 8, 40), mat('#fde047', { emissive: '#facc15', emissiveIntensity: .9, transparent: true, opacity: .8 })); ring.rotation.x = Math.PI / 2; g.add(ring); g.userData.halo = ring;
+    return g;
+  }
   const g = new THREE.Group(), own = mat(color, { roughness: .5 }), dark = mat(shade(color, -.3)), white = mat('#f8fafc'), gold = mat('#fcd34d', { metalness: .5, roughness: .3, emissive: '#b45309', emissiveIntensity: .15 });
   const plot = new THREE.Mesh(slab(.86, .62, .03, .08, .015), mat(shade(color, .55))); g.add(plot);
   const Y = .06;
@@ -349,7 +360,11 @@ function pawn(p){
   const post = new THREE.Mesh(new THREE.CylinderGeometry(.03, .04, .35, 10), m); post.position.y = .25; g.add(post);
   shadow(g);
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: standeeTex(p.emoji, p.color) }));
-  sp.center.set(.5, 0); sp.scale.set(.78, .78, 1); sp.position.y = .3; g.add(sp); g.userData.sprite = sp;
+  sp.center.set(.5, 0); sp.scale.set(.78, .78, 1); sp.position.y = .3; g.add(sp); g.userData.sprite = sp; g.userData.bs = .78; g.userData.by = .3;
+  // 동물 3D 모델이 있으면 받아서 종이 인형 대신 세워요
+  const cf = CHAR[p.emoji];
+  if (cf) load(cf).then(o => { if (!o) return; const body = fit(cf, .66, .66, .82); if (!body) return;
+    g.remove(sp); body.position.y = .09; body.rotation.y = Math.PI / 4; g.add(body); g.userData.sprite = body; g.userData.bs = 1; g.userData.by = .09; g.userData.model = true; post.visible = false; });
   const ring = new THREE.Mesh(new THREE.RingGeometry(.3, .4, 32), new THREE.MeshBasicMaterial({ color: p.color, transparent: true, opacity: .8, depthWrite: false }));
   ring.rotation.x = -Math.PI / 2; ring.position.y = .01; ring.visible = false; g.add(ring); g.userData.ring = ring;
   return g;
@@ -466,7 +481,8 @@ function update(g){
       tl.bldSig = bs;
       if (tl.bld) { scene.remove(tl.bld); tl.bld = null; }
       if (o >= 0) {
-        const b = building(g.level[tl.i], g.p[o].color), [x, z] = bldPos(tl.i);
+        if (g.level[tl.i] >= 3 && LMF[tl.i]) load(LMF[tl.i][0]); // 랜드마크 모델 미리 받기
+        const b = building(g.level[tl.i], g.p[o].color, tl.i), [x, z] = bldPos(tl.i);
         b.position.set(x, TOP, z); if (tl.rect.row === 'z') b.rotation.y = -Math.PI / 2;
         b.scale.setScalar(.1); scene.add(b); tl.bld = b;
         tween(grew ? 500 : 420, p => { b.scale.set(1, .1 + .9 * easeBack(p), 1).multiplyScalar(Math.min(1, .3 + p * 1.4)); });
@@ -488,10 +504,11 @@ function setTok(k, pos){ const t = toks[k]; if (!t) return; t.position.copy(tokX
 function step(k, pos, ms){
   const t = toks[k]; if (!t) return Promise.resolve();
   const a = t.position.clone(), b = tokXYZ(k, pos); t.userData.pos = pos;
-  const sp = t.userData.sprite;
+  const sp = t.userData.sprite, bs = t.userData.bs, md = t.userData.model;
+  if (md && (b.x !== a.x || b.z !== a.z)) sp.rotation.y = Math.atan2(b.x - a.x, b.z - a.z); // 가는 쪽을 봐요
   return tween(ms, p => {
     t.position.lerpVectors(a, b, p); t.position.y = TOP + Math.sin(p * Math.PI) * .45;
-    const sq = p > .85 ? 1 - Math.sin((p - .85) / .15 * Math.PI) * .15 : 1; sp.scale.set(.78 * (2 - sq), .78 * sq, 1);
+    const sq = p > .85 ? 1 - Math.sin((p - .85) / .15 * Math.PI) * .15 : 1; sp.scale.set(bs * (2 - sq), bs * sq, md ? bs * (2 - sq) : 1);
   });
 }
 function setCurrent(k){ curTok = k; toks.forEach((t, j) => { t.userData.ring.visible = j === k; }); }
@@ -593,8 +610,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /* ---------- 사기 창에 넣을 건물 그림 ---------- */
 let thumbR = null, thumbS = null, thumbC = null; const THUMBS = {};
-function thumb(level, color){
-  const key = level + color; if (THUMBS[key]) return THUMBS[key];
+function thumb(level, color, pos){
+  const lmf = level === 4 && LMF[pos]; if (lmf && !ready(lmf[0])) load(lmf[0]);
+  const key = level + color + (level === 4 ? ':' + pos + (lmf && ready(lmf[0]) ? 'm' : '') : ''); if (THUMBS[key]) return THUMBS[key];
   try {
     if (!thumbR) {
       thumbR = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); thumbR.setSize(220, 220, false);
@@ -603,8 +621,8 @@ function thumb(level, color){
       const l = new THREE.DirectionalLight('#fff4dc', 2.2); l.position.set(-3, 8, 6); thumbS.add(l);
       thumbC = new THREE.OrthographicCamera(-.75, .75, .75, -.75, .1, 50); thumbC.position.set(...CAM_DIR).normalize().multiplyScalar(10);
     }
-    const b = building(level, color); thumbS.add(b);
-    const hgt = [.75, .7, 1.1, 1.7, 2][level]; thumbC.position.set(...CAM_DIR).normalize().multiplyScalar(10).add(new THREE.Vector3(0, hgt * .42, 0));
+    const b = building(level, color, pos); thumbS.add(b);
+    const hgt = [.75, .7, 1.1, 1.7, 1.7][level]; thumbC.position.set(...CAM_DIR).normalize().multiplyScalar(10).add(new THREE.Vector3(0, hgt * .42, 0));
     thumbC.lookAt(0, hgt * .42, 0); const s = .25 + hgt * .45; Object.assign(thumbC, { left:-s, right:s, top:s, bottom:-s }); thumbC.updateProjectionMatrix();
     thumbR.render(thumbS, thumbC); const url = thumbR.domElement.toDataURL('image/png'); thumbS.remove(b);
     return THUMBS[key] = url;
@@ -632,7 +650,8 @@ function loop(){
   }
   toks.forEach((tk, k) => {
     const cur = k === curTok, sp = tk.userData.sprite;
-    if (cur && !tweens.length) sp.position.y = .3 + Math.abs(Math.sin(t * 4)) * .12; else sp.position.y = .3;
+    const by = tk.userData.by;
+    if (cur && !tweens.length) { sp.position.y = by + Math.abs(Math.sin(t * 4)) * .12; if (tk.userData.model) sp.rotation.y += (Math.PI / 4 - sp.rotation.y) * .1; } else sp.position.y = by;
     const rg = tk.userData.ring; if (rg.visible) { rg.scale.setScalar(1 + Math.sin(t * 5) * .08); rg.material.opacity = .55 + Math.sin(t * 5) * .25; }
   });
   const pulse = .55 + Math.sin(t * 6) * .35;
@@ -649,5 +668,5 @@ function loop(){
   renderer.render(scene, camera);
 }
 
-window.Board3D = { view, debug: () => ({ camera, scene, renderer }), supported, init, update, setTok, step, setCurrent, highlight, setPick, roll, hideDice, resize, coins, screenPos, thumb };
+window.Board3D = { view, debug: () => ({ camera, scene, renderer }), supported, init, update, setTok, step, setCurrent, highlight, setPick, roll, hideDice, resize, coins, screenPos, thumb, landmarkName };
 export default window.Board3D;

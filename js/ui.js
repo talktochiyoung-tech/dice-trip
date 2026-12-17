@@ -8,6 +8,7 @@ const COLORS = ['#ef4444', '#3b82f6', '#22c55e', '#f59e0b'];
 const EMOJIS = ['🦁','🐰','🐯','🐣','🐶','🐱','🐼','🦊','🐸','🐵','🦄','🐻','🐧','🦖','🐙','🤖'];
 const BLD = ['🚩','🏠','🏢','🏨','🏛️'];
 const BLD_NAME = ['땅','집','빌딩','호텔','랜드마크'];
+const LMN = pos => (window.Board3D && Board3D.landmarkName && Board3D.landmarkName(pos)) || '랜드마크';
 const IC = t => window.Flags ? Flags.html(t.icon) : t.icon;
 const SAVE_KEY = 'dicetrip.save', SEAT_KEY = 'dicetrip.seats', PRESET_KEY = 'dicetrip.preset', PREF_KEY = 'dicetrip.prefs';
 
@@ -568,7 +569,7 @@ function askBuy(q){
   say(q.isnew ? `🛒 ${IC(t)} ${eul(t.name)} 살까요?` : `🏗️ ${head}에 더 지을까요?`, 0);
   return new Promise(res => {
     const gc = isTour ? '#0ea5e9' : E.GROUP_COLORS[t.group];
-    const pic = l => { const u = S.v3 && window.Board3D.thumb ? window.Board3D.thumb(l, p.color) : ''; return u ? `<img src="${u}" alt="">` : `<div class="em2">${BLD[l]}</div>`; };
+    const pic = l => { const u = S.v3 && window.Board3D.thumb ? window.Board3D.thumb(l, p.color, pos) : ''; return u ? `<img src="${u}" alt="">` : `<div class="em2">${BLD[l]}</div>`; };
     const draw = () => {
       const cards = [];
       for (let l = 0; l <= maxAll; l++) {
@@ -576,13 +577,13 @@ function askBuy(q){
         const cls = ['lv', have ? 'have' : '', l <= sel && !have ? 'on' : '', lock ? 'lock' : '', poor ? 'poor' : ''].join(' ');
         const why = l === 4 ? '호텔 다음에' : g.cfg.lapGate ? `${l}바퀴째부터` : '2바퀴째부터';
         const tag = lock ? `<div class="tag">🔒 ${why}</div>` : turbo ? `<div class="tag turbo">🚀 초고속 건설</div>` : '';
-        cards.push(`<button class="${cls}" data-l="${l}"><i class="chk"></i><b>${isTour ? '관광지' : BLD_NAME[l]}</b>${pic(l)}${tag}<div class="cost">${have ? '가지고 있어요' : '🪙 ' + fmt(stepCost(l))}</div></button>`);
+        cards.push(`<button class="${cls}" data-l="${l}"><i class="chk"></i><b>${isTour ? '관광지' : l === 4 ? LMN(pos) : BLD_NAME[l]}</b>${pic(l)}${tag}<div class="cost">${have ? '가지고 있어요' : '🪙 ' + fmt(stepCost(l))}</div></button>`);
       }
       const pay = sel > cur ? cum(sel) : 0;
       openModal(`<div class="buy"><div class="buy-head" style="--gc:${gc}"><span class="fl">${IC(t)}</span>${esc(t.name)}</div>
         <div class="lvls">${cards.join('')}</div>
         <div class="buy-sum"><span>통행료</span><b class="tl">${sel >= 0 ? fmt(tollAt(sel)) : '-'}</b><span>낼 돈</span><b class="pay">${fmt(pay)}</b><span>남는 돈</span><b class="left">${fmt(p.cash - pay)}</b></div>
-        ${q.maxl < 3 && !q.canTurbo && !isTour ? `<p>${p.laps + 1}바퀴째라 ${BLD_NAME[q.maxl]}까지 지을 수 있어요. 바퀴를 돌수록 더 높이 지어요!</p>` : ''}${q.maxl === 4 ? '<p>🏛️ 랜드마크를 세우면 아무도 인수할 수 없어요!</p>' : ''}
+        ${q.maxl < 3 && !q.canTurbo && !isTour ? `<p>${p.laps + 1}바퀴째라 ${BLD_NAME[q.maxl]}까지 지을 수 있어요. 바퀴를 돌수록 더 높이 지어요!</p>` : ''}${q.maxl === 4 ? `<p>🏛️ ${t.name}의 랜드마크 '${LMN(pos)}'를 세우면 아무도 인수할 수 없어요!</p>` : ''}
         <div class="mrow"><button class="gbtn yes" id="bYes" ${sel > cur ? '' : 'disabled'}>${q.isnew ? '🛒 사기' : '🏗️ 짓기'}</button><button class="gbtn no" id="bNo">안 살래요</button></div>
         ${sale ? '<div class="mrow"><button class="gbtn sale" id="bSale">🎁 공짜 건설 능력으로 호텔까지 공짜!</button></div>' : ''}</div>`);
       $('modalBox').querySelectorAll('.lv').forEach(el => el.onclick = () => {
@@ -604,7 +605,7 @@ function askTakeover(q){
   say(`🤝 ${IC(t)} ${eul(t.name)} 사 올까요?`, 0);
   return new Promise(res => {
     const gc = E.GROUP_COLORS[t.group], lv = g.level[q.pos];
-    const u = S.v3 && window.Board3D.thumb ? window.Board3D.thumb(lv, p.color) : '';
+    const u = S.v3 && window.Board3D.thumb ? window.Board3D.thumb(lv, p.color, q.pos) : '';
     openModal(`<div class="buy"><div class="buy-head" style="--gc:${gc}"><span class="fl">${IC(t)}</span>${esc(t.name)} 인수</div>
       <p>${o.emoji} ${esc(o.name)}의 ${BLD_NAME[lv]}${lv ? '' : '만 있는 땅'}이에요. 사 오면 내 땅이 되고, 바로 더 지을 수도 있어요.</p>
       <div class="lvls"><div class="lv on"><i class="chk"></i><b>${BLD_NAME[lv]}</b>${u ? `<img src="${u}" alt="">` : `<div class="em2">${BLD[lv]}</div>`}<div class="cost">🪙 ${fmt(q.cost)}</div></div></div>
@@ -696,7 +697,7 @@ async function showEvent(ev){
     }
     case 'gain': render(); if (g.p[k].ai) await say(`${who(k)}: 능력 카드 ${AB[ev.ab].icon} ${AB[ev.ab].name}`, 900); break;
     case 'buy': snd('buy'); render(); await say(`🚩 ${who(k)}: ${TILES[ev.pos].name} 샀어요 (-${fmt(ev.amt)})`, 700); break;
-    case 'build': snd('build'); render(); await say(`${BLD[ev.level]} ${who(k)}: ${TILES[ev.pos].name}에 ${BLD_NAME[ev.level]}${ev.amt ? ' (-' + fmt(ev.amt) + ')' : ' (공짜)'}`, 650); break;
+    case 'build': snd('build'); render(); if (ev.level === 4) { speak(LMN(ev.pos)); await bigToast('🏛️', `${who(k)}: ${LMN(ev.pos)} 완성!`, `${IC(TILES[ev.pos])} ${TILES[ev.pos].name}의 랜드마크 · 아무도 못 가져가요`, 2200); break; } await say(`${BLD[ev.level]} ${who(k)}: ${TILES[ev.pos].name}에 ${BLD_NAME[ev.level]}${ev.amt ? ' (-' + fmt(ev.amt) + ')' : ' (공짜)'}`, 650); break;
     case 'pay': {
       render(); floatAt(k, -ev.amt); if (ev.to >= 0) floatAt(ev.to, ev.amt);
       snd(ev.why === 'toll' || ev.why === 'trap' ? 'toll' : 'coinOut'); coins(k, ev.to >= 0 ? ev.to : null, ev.why === 'toll' || ev.why === 'trap' ? 9 : 5);
@@ -792,6 +793,7 @@ $('btnHelp').onclick = () => {
     <li>🏛️ 호텔이 있는 내 땅에 또 오면 랜드마크! 통행료가 아주 비싸고, 아무도 인수할 수 없어요.</li>
     <li>🤝 남의 땅에서 통행료를 내면, 그 땅에 들인 돈의 2배를 주고 사 올 수 있어요.</li>
     <li>😥 돈이 모자라면 팔 땅을 직접 골라요 (반값에 팔려요).</li>
+    <li style="font-size:13px;opacity:.75">🧸 3D 동물·랜드마크 모델: poly.pizza 무료 모델 — jeremy, Poly by Google, Scott Marshall, Daqian Dong, Anna M, Alexandre Thomas (Ashtom), Roy Koo (IGNITE VR Arcade), J-Toastie, Jake Blakeley (CC BY 3.0) · CreativeTrio, Quaternius (CC0)</li>
     <li>💸 남의 땅에 서면 통행료를 내요. 같은 색 3칸을 다 가지면 통행료 ×1.5!</li>
     <li>🏁 출발을 지나면 월급 +${S.g ? S.g.cfg.salary : 200}. 꼴찌는 보너스, 1등은 월급을 🐷 저금통에 기부해요.</li>
     <li>🐷 저금통 깨기 칸에 서면 저금통 돈을 다 가져가요.</li>
