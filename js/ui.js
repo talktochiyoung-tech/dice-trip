@@ -25,6 +25,24 @@ S.speed = prefs.speed || 1;
 const snd = (n, a) => { if (window.Sound && !S.replaying) Sound.play(n, a); };
 if (window.Sound) { Sound.setSfx(prefs.sfx !== false); }
 
+// 게임을 시작하다 앱이 꺼지면(태블릿 메모리 부족 등) 다음에 켤 때 더 가벼운 모드로 바꿔요.
+// 0 보통 → 1 가볍게(3D, 모델·음악 없음, 해상도 낮춤) → 2 2D 보드
+const BOOT_KEY = 'dicetrip.boot';
+let crashNote = '';
+(() => {
+  let b = null; try { b = JSON.parse(localStorage.getItem(BOOT_KEY) || 'null'); } catch(e){}
+  if (b && b.stage && b.stage !== 'ok') {
+    prefs.safe = Math.min(2, (prefs.safe || 0) + 1); if (prefs.safe >= 2) prefs.flat = true; savePrefs();
+    crashNote = `지난번 게임이 '${b.stage}' 하다가 꺼졌어요. ${prefs.safe >= 2 ? '2D 보드' : '가벼운 3D'}로 바꿨어요.`;
+  }
+  try { localStorage.removeItem(BOOT_KEY); } catch(e){}
+})();
+window.DT_LITE = (prefs.safe || 0) >= 1;
+function bootStage(st){ try { localStorage.setItem(BOOT_KEY, JSON.stringify({ stage: st, t: Date.now() })); } catch(e){} }
+// 직접 닫거나 다른 앱으로 가면 꺼진 게 아니에요 (꺼질 때는 이 이벤트가 안 와요)
+addEventListener('pagehide', () => bootStage('ok'));
+document.addEventListener('visibilitychange', () => { if (document.hidden) bootStage('ok'); });
+
 /* ================= 시작 화면 ================= */
 function loadSeats(){
   try { const s = JSON.parse(localStorage.getItem(SEAT_KEY)); if (Array.isArray(s) && s.length === 4) return s; } catch(e){}
@@ -56,7 +74,7 @@ function renderSeats(){
     const el = document.createElement('div');
     el.className = 'seat' + (s.type === 'off' ? ' off' : '');
     el.style.setProperty('--c', COLORS[k]);
-    const bonus = s.type === 'off' ? '' : (order++ ? `시작 돈 +${S.cfg.seatBonus * (order - 1)}` : '첫 번째 차례');
+    const bonus = '';
     el.innerHTML = `<div class="num">${k + 1}번</div><button class="emo">${s.emoji}</button>
       <input maxlength="6" value="${s.name.replace(/"/g, '')}">
       <button class="type">${s.type === 'human' ? '👤 사람' : s.type === 'ai' ? '🤖 컴퓨터' : '✖ 빈자리'}</button>
@@ -71,6 +89,11 @@ function showSetup(){
   if (window.Sound) Sound.setMusic(false);
   $('setup').classList.remove('hidden'); $('game').classList.add('hidden'); closeModal();
   $('resumeBox').classList.toggle('hidden', !localStorage.getItem(SAVE_KEY));
+  if (crashNote || prefs.safe) {
+    let n = $('safeNote'); if (!n) { n = document.createElement('div'); n.id = 'safeNote'; n.className = 'safe-note'; ($('setup').querySelector('.setup-wrap') || $('setup')).prepend(n); }
+    n.innerHTML = `⚠️ ${crashNote || '가벼운 모드로 하고 있어요.'} <button class="sbtn" id="btnSafeOff">원래대로</button>`;
+    $('btnSafeOff').onclick = () => { prefs.safe = 0; prefs.flat = false; savePrefs(); window.DT_LITE = false; crashNote = ''; n.remove(); };
+  }
   renderPresets(); renderSeats();
 }
 $('btnShuffle').onclick = () => {
@@ -81,8 +104,50 @@ $('btnStart').onclick = () => {
   const act = S.seats.map((s, k) => ({ s, k })).filter(x => x.s.type !== 'off');
   if (act.length < 2) return toastModal('2명 이상 있어야 해요', '빈자리를 사람이나 컴퓨터로 바꿔 주세요.');
   const players = act.map(({ s, k }) => ({ name: s.name, emoji: s.emoji, color: COLORS[k], ai: s.type === 'ai' }));
-  newGame(Settings.clone(S.cfg), players, (Math.random() * 2 ** 31) >>> 0, []);
+  rollOrder(players).then(ps => { if (ps) newGame(Settings.clone(S.cfg), ps, (Math.random() * 2 ** 31) >>> 0, []); });
 };
+// 순서 정하기: 모두 주사위 1개씩, 큰 수부터. 같으면 그 사람들끼리 다시
+const DIE = ['⚀','⚁','⚂','⚃','⚄','⚅'];
+function rollOrder(players){
+  return new Promise(res => {
+    const rows = players.map((p, i) => ({ p, i, v: 0, tie: 0 }));
+    const draw = (done) => {
+      const sorted = done ? rows.slice().sort((a, b) => b.v - a.v || b.tie - a.tie) : rows;
+      $('ordList').innerHTML = sorted.map((r, n) => `<div class="ord-row${done ? ' done' : ''}" style="--pc:${r.p.color}">
+        ${done ? `<span class="ord-n">${n + 1}번</span>` : ''}<span class="ord-e">${r.p.emoji}</span><b>${esc(r.p.name)}</b>
+        <span class="ord-d" data-i="${r.i}">${r.v || '?'}</span>${done && n === 0 ? '<span class="ord-first">먼저!</span>' : ''}</div>`).join('');
+    };
+    openModal(`<h2>🎲 누가 먼저 할까요?</h2><p>모두 주사위를 굴려서 큰 수부터 해요. 뒤 순서일수록 시작 돈을 더 받아요.</p>
+      <div id="ordList" class="ord-list"></div><p id="ordMsg" class="ord-msg"></p>
+      <div class="mrow"><button class="big go" id="ordGo">🎲 굴리기!</button><button class="sbtn" id="ordSkip">적힌 순서대로</button></div>`);
+    draw(false);
+    $('ordSkip').onclick = () => { closeModal(); res(players); };
+    let busy = false;
+    $('ordGo').onclick = async () => {
+      if (busy) return; busy = true; $('ordGo').disabled = true;
+      let group = rows.slice(), tieRound = 0;
+      while (true) {
+        snd('dice', 900);
+        const t0 = performance.now();
+        while (performance.now() - t0 < 900) { group.forEach(r => { const el = document.querySelector(`.ord-d[data-i="${r.i}"]`); if (el) el.textContent = 1 + Math.floor(Math.random() * 6); }); await sleep(70); }
+        group.forEach(r => { const v = 1 + Math.floor(Math.random() * 6); if (tieRound) r.tie = r.tie * 7 + v; else r.v = v; });
+        draw(false);
+        // 같은 값끼리 묶어서 아직 순서가 안 갈린 사람들만 다시
+        const key = r => r.v * 1e6 + r.tie, cnt = {};
+        rows.forEach(r => cnt[key(r)] = (cnt[key(r)] || 0) + 1);
+        group = rows.filter(r => cnt[key(r)] > 1);
+        if (!group.length) break;
+        tieRound++; $('ordMsg').textContent = `같은 수! ${group.map(r => r.p.emoji + ' ' + r.p.name).join(', ')} 다시 굴려요`;
+        await sleep(900);
+      }
+      draw(true); snd('ok'); $('ordMsg').textContent = '';
+      const order = rows.slice().sort((a, b) => b.v - a.v || b.tie - a.tie).map(r => r.p);
+      $('ordGo').disabled = false; $('ordGo').textContent = '▶ 시작!'; $('ordSkip').remove();
+      speak(`${order[0].name} 먼저`);
+      $('ordGo').onclick = () => { closeModal(); res(order); };
+    };
+  });
+}
 $('btnResume').onclick = () => {
   try { const sv = JSON.parse(localStorage.getItem(SAVE_KEY)); newGame(sv.cfg, sv.players, sv.seed, sv.answers || []); }
   catch(e){ localStorage.removeItem(SAVE_KEY); showSetup(); }
@@ -188,8 +253,10 @@ function newGame(cfg, players, seed, answers){
   S.answers = answers.slice(); S.replayIdx = 0; S.replaying = answers.length > 0; S.pending = null;
   S.voice = prefs.voice != null ? prefs.voice : !!cfg.voice;
   $('setup').classList.add('hidden'); $('game').classList.remove('hidden'); closeModal();
-  buildBoard(); updateSideButtons(); render();
-  if (window.Sound) Sound.setMusic(!!prefs.music);
+  bootStage('보드 그리기'); buildBoard();
+  bootStage('화면 채우기'); updateSideButtons(); render();
+  bootStage('음악 켜기'); if (window.Sound) Sound.setMusic(!!prefs.music && !window.DT_LITE);
+  bootStage('첫 차례'); const gid = S.gameId; setTimeout(() => { if (gid === S.gameId) bootStage('ok'); }, 12000);
   drive(S.gameId);
 }
 function save(){

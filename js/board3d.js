@@ -43,7 +43,7 @@ function tilePoint(i, along, near){
 const FONT = "'Jua','Gowun Dodum',sans-serif";
 const SHORT = { '부에노스아이레스':'부에노스', '로스앤젤레스':'LA', '저금통 깨기':'저금통', '열기구 여행':'열기구' };
 function canvas(w, h){ const c = document.createElement('canvas'); c.width = w; c.height = h || w; return c; }
-function tex(c){ const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer ? renderer.capabilities.getMaxAnisotropy() : 1; return t; }
+function tex(c){ const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer ? Math.min(4, renderer.capabilities.getMaxAnisotropy()) : 1; return t; }
 function fitText(ctx, text, maxW, size, weight){
   let sz = size; do { ctx.font = `${weight || ''} ${sz}px ${FONT}`; sz -= 2; } while (ctx.measureText(text).width > maxW && sz > 10);
 }
@@ -218,7 +218,7 @@ function walls(w, h, d, cols, rows, wall, roof){ const sm = wallMat(cols, rows, 
 // 건물: 0 땅(깃발) · 1 집 · 2 빌딩 · 3 호텔. 주인 색으로 칠해요
 function building(level, color, pos){
   if (level === 4 && pos != null) { // 도시마다 진짜 랜드마크 + 빛 고리 (받아 둔 3D 모델이 있으면 그걸로)
-    const f = LMF[pos], model = f && ready(f[0]) ? fit(f[0], .95, .72, 1.75) : null;
+    const f = window.DT_LITE ? null : LMF[pos], model = f && ready(f[0]) ? fit(f[0], .95, .72, 1.75) : null;
     const g = makeLandmark(pos, color, model);
     if (f && !model) { g.userData.pending = true; load(f[0]).then(o => { if (!o) return; for (const tl of tiles) if (tl.bld === g) {
       const nb = building(4, color, pos); nb.position.copy(g.position); nb.rotation.copy(g.rotation); scene.remove(g); scene.add(nb); tl.bld = nb; } }); }
@@ -362,7 +362,7 @@ function pawn(p){
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: standeeTex(p.emoji, p.color) }));
   sp.center.set(.5, 0); sp.scale.set(.78, .78, 1); sp.position.y = .3; g.add(sp); g.userData.sprite = sp; g.userData.bs = .78; g.userData.by = .3;
   // 동물 3D 모델이 있으면 받아서 종이 인형 대신 세워요
-  const cf = CHAR[p.emoji];
+  const cf = window.DT_LITE ? null : CHAR[p.emoji];
   if (cf) load(cf).then(o => { if (!o) return; const body = fit(cf, .66, .66, .82); if (!body) return;
     g.remove(sp); body.position.y = .09; body.rotation.y = Math.PI / 4; g.add(body); g.userData.sprite = body; g.userData.bs = 1; g.userData.by = .09; g.userData.model = true; post.visible = false; });
   const ring = new THREE.Mesh(new THREE.RingGeometry(.3, .4, 32), new THREE.MeshBasicMaterial({ color: p.color, transparent: true, opacity: .8, depthWrite: false }));
@@ -374,9 +374,11 @@ function pawn(p){
 function init(container, g, onTile){
   G = g; onTileCb = onTile; host = container;
   if (!renderer) {
-    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-    const touch = (navigator.maxTouchPoints || 0) > 0; // 태블릿은 조금 가볍게
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, touch ? 1.5 : 2));
+    // 태블릿·앱(WebView)은 메모리가 적어서 가볍게. 한 번 꺼진 적이 있으면(DT_LITE) 더 가볍게
+    const touch = (navigator.maxTouchPoints || 0) > 0, wv = /; wv\)/.test(navigator.userAgent), lite = !!window.DT_LITE;
+    renderer = new THREE.WebGLRenderer({ antialias: !touch && !lite, alpha: false, powerPreference: touch ? 'low-power' : 'default' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lite ? 1 : wv ? 1.25 : touch ? 1.5 : 2));
+    renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); console.warn('3D 화면이 멈췄어요 (메모리 부족)'); });
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
@@ -387,7 +389,7 @@ function init(container, g, onTile){
     camera.position.set(...CAM_DIR); camera.lookAt(0, 0, 0); cam.t = new THREE.Vector3();
     scene.add(new THREE.HemisphereLight('#e8fbff', '#8a7a5a', 1.6));
     const sun = new THREE.DirectionalLight('#fff4dc', 2.2); sun.position.set(-7, 16, 9); sun.castShadow = true;
-    sun.shadow.mapSize.set(touch ? 1024 : 2048, touch ? 1024 : 2048); Object.assign(sun.shadow.camera, { left:-11, right:11, top:11, bottom:-11, near:1, far:50 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = .02;
+    sun.shadow.mapSize.set(lite ? 512 : touch ? 1024 : 2048, lite ? 512 : touch ? 1024 : 2048); renderer.shadowMap.enabled = !lite; Object.assign(sun.shadow.camera, { left:-11, right:11, top:11, bottom:-11, near:1, far:50 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = .02;
     scene.add(sun);
     // 바다 (두 겹이 서로 다르게 흘러서 반짝여요)
     const wt = waterTex();
