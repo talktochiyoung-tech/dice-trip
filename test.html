@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>주사위 세계여행 — 엔진 테스트</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:20px;background:#f6f7fb;color:#222}
+table{border-collapse:collapse;margin:10px 0;background:#fff}
+td,th{border:1px solid #ddd;padding:6px 10px;text-align:right}
+th{background:#eef}
+td:first-child,th:first-child{text-align:left}
+.ok{color:#16a34a;font-weight:700}.bad{color:#dc2626;font-weight:700}
+button,input,select{font-size:16px;padding:6px 10px}
+#bar{height:10px;background:#ddd;border-radius:5px;overflow:hidden;width:400px}#bar i{display:block;height:100%;background:#6366f1;width:0}
+pre{background:#fff;padding:10px;border:1px solid #ddd;max-height:300px;overflow:auto}
+</style>
+</head>
+<body>
+<h1>🎲 엔진 테스트 (브라우저에서 돌아가요)</h1>
+<p>docs/sim.c의 최종 설정(seat=150 final=1.5 cap=1500 v2 v3 v4 smartpick lastbonus=100 last4 leadtax=100 fest, 4인 20라운드)과 같은 조건으로 컴퓨터끼리 돌려요.</p>
+<p>
+  판 수 <input id="n" type="number" value="10000" min="100" step="1000" style="width:100px">
+  프리셋 <select id="preset"><option value="official">정식</option><option value="quick">빠른 게임</option><option value="kid6">6살 모드</option></select>
+  <button id="go">▶ 4인 시뮬레이션</button>
+  <button id="skill">🧠 실력 테스트 (계산형 1명 vs 무작위 3명)</button>
+</p>
+<div id="bar"><i></i></div>
+<div id="out"></div>
+<h3>불변식 검사</h3>
+<pre id="inv">아직</pre>
+<script src="js/settings.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/ai.js"></script>
+<script>
+const E = Engine;
+const $ = id => document.getElementById(id);
+function check(g){
+  const errs = [];
+  for (let k = 0; k < E.NT; k++) {
+    const o = g.owner[k];
+    if (o >= 0 && !g.p[o].alive) errs.push('dead owner ' + k);
+    if (o >= 0 && (E.TT[k] !== E.T.CITY && E.TT[k] !== E.T.TOUR)) errs.push('unownable owned ' + k);
+    if (o < 0 && (g.level[k] !== -1 || g.invested[k] !== 0)) errs.push('free tile with data ' + k);
+    if (o >= 0 && E.TT[k] === E.T.TOUR && g.level[k] !== 0) errs.push('tour level ' + k);
+  }
+  g.p.forEach((p, i) => {
+    if (!Number.isFinite(p.cash)) errs.push('NaN cash ' + i);
+    if (!g.cfg.debtMode && p.cash < 0) errs.push('neg cash ' + i + ' ' + p.cash);
+    if (p.hand.length > g.cfg.holdMax) errs.push('hand overflow ' + i);
+  });
+  if (g.winner < 0) errs.push('no winner');
+  return errs;
+}
+function run(skill){
+  const N = +$('n').value || 10000, pid = $('preset').value;
+  const cfg = Settings.preset(pid);
+  const st = { games:0, seat:[0,0,0,0], late1:0, lc:0, lc2:0, turns:[], endLast:0, endLimit:0, maxToll:0, testWins:0, rounds:0, abil:0, errs:[] };
+  let k = 0; const t0 = performance.now();
+  $('out').innerHTML = ''; $('go').disabled = $('skill').disabled = true;
+  function chunk(){
+    const end = Math.min(N, k + 250);
+    for (; k < end; k++) {
+      const seed = 1000003 + k + 1, testp = seed % 4;
+      const players = [0,1,2,3].map(i => ({ ai:true, smart: skill ? i === testp : true }));
+      const g = E.newGame(cfg, players, seed);
+      AI.runQuiet(g);
+      st.games++; st.seat[g.winner]++; if (g.stats.late > 0) st.late1++; st.lc += g.stats.leadChanges; if (g.stats.leadChanges >= 2) st.lc2++;
+      st.turns.push(g.p.reduce((s, p) => s + p.turns, 0)); st.rounds += Math.min(g.round, cfg.maxRounds);
+      if (g.endReason === 'last') st.endLast++; else st.endLimit++;
+      if (g.stats.maxToll > st.maxToll) st.maxToll = g.stats.maxToll;
+      if (skill && g.winner === testp) st.testWins++;
+      g.p.forEach(p => { for (const a in p.used) st.abil += p.used[a]; });
+      if (st.errs.length < 20) { const e = check(g); if (e.length) st.errs.push('seed ' + seed + ': ' + e.join(', ')); }
+    }
+    $('bar').firstChild.style.width = (100 * k / N) + '%';
+    if (k < N) return setTimeout(chunk, 0);
+    show(st, N, skill, (performance.now() - t0) / 1000, cfg);
+    $('go').disabled = $('skill').disabled = false;
+  }
+  chunk();
+}
+function show(st, N, skill, sec, cfg){
+  const pct = x => (100 * x / N).toFixed(1);
+  st.turns.sort((a, b) => a - b);
+  const se = (100 * Math.sqrt(0.25 * 0.75 / N)).toFixed(2);
+  const row = (name, val, target, ok) => `<tr><td>${name}</td><td>${val}</td><td>${target}</td><td class="${ok ? 'ok' : 'bad'}">${ok ? '통과' : '확인 필요'}</td></tr>`;
+  const seat = st.seat.map(pct);
+  const late = +pct(st.late1);
+  let h = `<p>${N}판, ${sec.toFixed(1)}초 · 승률 표준오차 ±${se}%p</p><table><tr><th>지표</th><th>JS 엔진</th><th>sim.c 결과</th><th>판정</th></tr>`;
+  if (!skill) {
+    h += row('순서별 승률 (1~4번)', seat.join(' / ') + '%', '27 / 25 / 25 / 23%', st.seat.every(x => Math.abs(100 * x / N - 25) <= 5));
+    h += row('막판 5라운드 역전이 나온 판', late + '%', '61% (문서) / 59.2% (sim.c 같은 RNG 재실행)', cfg.turnLimit !== 20 || Math.abs(late - 61) <= 4);
+    h += row('평균 1등 교체 횟수', (st.lc / N).toFixed(2), '5.2', cfg.turnLimit !== 20 || Math.abs(st.lc / N - 5.2) <= 0.6);
+    h += row('게임 길이 (총 턴 중간값)', st.turns[N >> 1], '80', cfg.turnLimit !== 20 || Math.abs(st.turns[N >> 1] - 80) <= 6);
+    h += row('최대 통행료', st.maxToll, '1500 (상한)', st.maxToll <= cfg.tollCap);
+  } else {
+    h += row('계산형 컴퓨터 승률', pct(st.testWins) + '%', '36%', Math.abs(100 * st.testWins / N - 36) <= 4);
+  }
+  h += `</table><p>한 명만 남아서 끝: ${pct(st.endLast)}% · 턴 제한으로 끝: ${pct(st.endLimit)}% · 판당 능력 사용 ${(st.abil / N).toFixed(1)}회 · 평균 라운드 ${(st.rounds / N).toFixed(1)}</p>`;
+  $('out').innerHTML = h;
+  $('inv').textContent = st.errs.length ? st.errs.join('\n') : '문제 없음 (' + N + '판)';
+  window.__result = { seat, late, lc: st.lc / N, turnsMed: st.turns[N >> 1], skill: pct(st.testWins), errs: st.errs.length };
+}
+$('go').onclick = () => run(false);
+$('skill').onclick = () => run(true);
+if (location.hash === '#auto') run(false);
+</script>
+</body>
+</html>

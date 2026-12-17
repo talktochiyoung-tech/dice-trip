@@ -1,0 +1,14 @@
+{
+  "name": "주사위 세계여행",
+  "short_name": "세계여행",
+  "description": "가족 주사위 땅따먹기 보드게임",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#eaf2fb",
+  "theme_color": "#1e3a5f",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }],
+  "id": "./"
+}

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<script src="app-bridge.js"></script>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="robots" content="noindex,nofollow">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1e3a5f">
+<title>주사위 세계여행</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ===== 시작 화면 ===== -->
+<section id="setup" class="screen">
+  <div class="setup-wrap">
+    <header class="setup-top">
+      <h1>🎲 주사위 세계여행</h1>
+      <div class="top-btns">
+        <button id="btnSettings" class="sbtn">⚙️ 설정</button>
+        <button id="btnFull" class="sbtn">⛶ 전체 화면</button>
+      </div>
+    </header>
+    <div id="resumeBox" class="resume hidden">
+      <span>지난 게임이 남아 있어요</span>
+      <button id="btnResume" class="big go">▶ 이어하기</button>
+      <button id="btnDrop" class="sbtn">버리기</button>
+    </div>
+    <h2>① 어떻게 할까요?</h2>
+    <div id="presets" class="presets"></div>
+    <h2>② 누가 할까요? <small>순서대로 차례가 와요 · 뒤 순서는 시작 돈을 더 받아요</small></h2>
+    <div id="seats" class="seats"></div>
+    <div class="setup-bottom">
+      <button id="btnShuffle" class="sbtn">🔀 순서 섞기</button>
+      <button id="btnStart" class="big go">🎲 시작!</button>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 게임 화면 ===== -->
+<section id="game" class="screen hidden">
+  <div id="boardWrap">
+    <div id="board">
+      <div id="center">
+        <div id="banner"></div>
+        <div id="diceRow"></div>
+        <div id="msg"></div>
+        <div id="actions"></div>
+      </div>
+      <div id="tokens"></div>
+    </div>
+  </div>
+  <aside id="side">
+    <div id="roundBox"></div>
+    <div id="players"></div>
+    <div id="fundBox"></div>
+    <div class="side-btns">
+      <button id="btnVoice" class="sbtn">🔇 음성</button>
+      <button id="btnSpeed" class="sbtn">🐢 보통</button>
+      <button id="btnHelp" class="sbtn">❓ 도움말</button>
+      <button id="btnMenu" class="sbtn">🏠 그만</button>
+    </div>
+  </aside>
+</section>
+
+<!-- ===== 팝업 ===== -->
+<div id="modal" class="modal hidden"><div class="modal-box" id="modalBox"></div></div>
+<div id="fx"></div>
+
+<script src="js/settings.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/ui.js"></script>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});</script>
+</body>
+</html>

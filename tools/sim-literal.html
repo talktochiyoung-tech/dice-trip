@@ -1,0 +1,109 @@
+<!doctype html><meta charset="utf-8"><title>sim.c 직역 (같은 RNG·시드로 sim.c 결과 재현)</title><meta name="robots" content="noindex,nofollow"><pre id="o">running</pre>
+<script>
+// Literal translation of docs/sim.c, final flags (v2=v3=v4=1). Scratch check only.
+const NT=40,NP=4,TH=60;
+const A_FIX=0,A_THREE=1,A_SPACE=2,A_RR1=3,A_RR2=4,A_ADJ=5,A_REV=6,A_FREE=7,A_HALF=8,A_SALE=9,A_TURBO=10,A_TAKE=11,A_KEY=12,A_TRAP=13,A_UPG=14,A_SAL2=15,A_CASH=16,A_ISL=17,A_SWAPPOS=18,A_SWAPLAND=19;
+const GP=[40,60,80,100,120,150,180,220],BM=[0.5,1,1.5],TMULT=[0.3,1,2,3.5];
+const TT=[],TG=[];const T_START=0,T_CITY=1,T_KEY=2,T_TOUR=3,T_ISLAND=4,T_FUNDGET=5,T_SPACE=6,T_FUNDPAY=7;
+'S C0 K C0 C0 T C1 K C1 C1 I C2 K C2 C2 T C3 C3 T C3 F C4 K C4 C4 T C5 K C5 C5 X C6 C6 K C6 T P C7 C7 C7'.split(' ').forEach((s,i)=>{TG[i]=-1;TT[i]={S:0,C:1,K:2,T:3,I:4,F:5,X:6,P:7}[s[0]];if(s[0]=='C')TG[i]=+s[1];});
+const AVAL=[4.0,3.1,5.8,6.5,6.5,8.4,7.3,6.7,3.8,2.4,4.5,3.8,4.7,4.1,4.8,4.5,4.6,5.3,3.5,3.8];
+const C={start_cash:2000,salary:200,turn_limit:20,first_lap_limit:1,abilities:1,ability_every:1,attack:1,hold_max:2,island_pay:100,final_stretch:1,max_rounds:300,reserve:200,mono_on:1,elim_on:1,tour_price:150,tour_toll:80,fund_pay:150,toll_mult:1,final_mult:1.5,seat_bonus:150,toll_cap:1500,leadtax:100,lastbonus:100,lastpick4:1,festival:1,smartpick:1,fest_mult:2,cheap:1,mono_mult:1.5,elim_accel:0.5,inflation:0.2,takeover_mult:1.5};
+let g;
+function u32(){const s=g.rs;let a=s[0],b=s[1],c=s[2],d=s[3];const t=(a+b|0)+d|0;d=d+1|0;a=b^b>>>9;b=c+(c<<3)|0;c=c<<21|c>>>11;c=c+t|0;s[0]=a;s[1]=b;s[2]=c;s[3]=d;return t>>>0;}
+const M=(1n<<64n)-1n;function xr(){let x=g.rs;x^=x>>12n;x^=(x<<25n)&M;x^=x>>27n;g.rs=x;return (x*2685821657736338717n)&M;}
+const rnd=n=>Number((xr()>>33n)%BigInt(n)), d6=()=>rnd(6)+1, r10=x=>Math.floor(x/10+0.5)*10;
+const RES=i=>g.p[i].smart?C.reserve:0, THR=i=>g.p[i].smart?TH:-1e9;
+const infl=()=>C.turn_limit?0:C.inflation*Math.floor(g.round/10);
+const pmult=()=>1+(C.elim_on?g.elim*C.elim_accel:0)+infl();
+const is_final=()=>C.turn_limit&&C.final_stretch&&g.round>C.turn_limit-5;
+const tmult=()=>C.toll_mult*pmult()*(is_final()?C.final_mult:1);
+const price=pos=>TT[pos]==T_CITY?GP[TG[pos]]:C.tour_price;
+const land_cost=pos=>r10(price(pos)*pmult()), build_cost=(pos,nl)=>r10(price(pos)*BM[nl-1]*pmult());
+function owns_mono(o,grp){for(let k=0;k<NT;k++)if(TT[k]==T_CITY&&TG[k]==grp&&g.owner[k]!=o)return 0;return 1;}
+function toll(pos){const o=g.owner[pos];if(o<0)return 0;let v;if(TT[pos]==T_CITY){v=r10(GP[TG[pos]]*TMULT[g.level[pos]]*(TG[pos]<3?C.cheap:1));if(C.mono_on&&owns_mono(o,TG[pos]))v*=C.mono_mult;}else{let cnt=0;for(let k=0;k<NT;k++)if(TT[k]==T_TOUR&&g.owner[k]==o)cnt++;v=C.tour_toll*cnt;}
+ if(C.festival&&TT[pos]==T_CITY&&TG[pos]==g.fest)v*=C.fest_mult;v*=tmult();if(g.trap[pos])v*=3;if(C.toll_cap>0&&v>C.toll_cap)v=C.toll_cap;return r10(v);}
+function assets(i){let a=g.p[i].cash;for(let k=0;k<NT;k++)if(g.owner[k]==i)a+=g.invested[k];return a;}
+const has=(p,a)=>p.hand.includes(a), canuse=(p,a)=>C.abilities&&!p.usedturn&&has(p,a);
+function use(p,a){const k=p.hand.indexOf(a);if(k>=0)p.hand.splice(k,1);p.usedturn=1;}
+function credit(to,amt){if(to>=0)g.p[to].cash+=amt;else if(to==-2)g.fund+=amt;}
+function release(pos){g.owner[pos]=-1;g.level[pos]=-1;g.invested[pos]=0;g.trap[pos]=0;}
+function pay(i,amt,to){const p=g.p[i];if(p.cash<amt&&C.abilities&&has(p,A_CASH)){use(p,A_CASH);p.cash+=300;}
+ while(p.cash<amt){let best=-1;for(let k=0;k<NT;k++)if(g.owner[k]==i&&(best<0||g.invested[k]<g.invested[best]))best=k;if(best<0)break;p.cash+=Math.floor(g.invested[best]/2);release(best);}
+ if(p.cash>=amt){p.cash-=amt;credit(to,amt);return 1;}credit(to,p.cash);p.cash=0;p.alive=0;p.island=0;p.space=0;g.elim++;for(let k=0;k<NT;k++)if(g.owner[k]==i)release(k);return 0;}
+function is_last(i){const a=assets(i);for(let j=0;j<NP;j++)if(j!=i&&g.p[j].alive&&assets(j)<a)return 0;return 1;}
+function is_first(i){const a=assets(i);for(let j=0;j<NP;j++)if(j!=i&&g.p[j].alive&&assets(j)>a)return 0;return 1;}
+function gain(i){const pool=[];for(let a=0;a<20;a++)pool.push(a);const n=20;const nd=(C.lastpick4&&g.round>0&&is_last(i))?4:3;
+ for(let k=0;k<nd;k++){const j=k+rnd(n-k);const t=pool[k];pool[k]=pool[j];pool[j]=t;}let pick=pool[rnd(nd)];
+ if(C.smartpick&&g.p[i].smart){pick=pool[0];for(let k=1;k<nd;k++)if(AVAL[pool[k]]>AVAL[pick])pick=pool[k];}
+ const p=g.p[i];if(p.hand.length>=C.hold_max)p.hand.shift();p.hand.push(pick);}
+function passstart(i){const p=g.p[i];let s=C.salary;if(C.lastbonus&&is_last(i))s+=C.lastbonus;if(C.leadtax&&is_first(i)){const t=Math.trunc(s*C.leadtax/100);s-=t;g.fund+=t;}if(p.sal2){s*=3;p.sal2=0;}p.cash+=s;p.laps++;if(p.laps%C.ability_every==0)gain(i);}
+function fwd(i,st){const p=g.p[i];p.pos+=st;if(p.pos>=NT){p.pos-=NT;passstart(i);}}
+const fwd_to=(i,d)=>fwd(i,(d-g.p[i].pos+NT)%NT);
+function lscore(i,pos){const p=g.p[i];switch(TT[pos]){case T_CITY:case T_TOUR:{const o=g.owner[pos];if(o<0)return(p.cash-land_cost(pos)>=RES(i))?0.6*price(pos):0;if(o==i)return(TT[pos]==T_CITY&&g.level[pos]<3)?0.4*price(pos):0;return -toll(pos);}
+ case T_KEY:return 20;case T_FUNDGET:return g.fund;case T_FUNDPAY:return -C.fund_pay;case T_ISLAND:return -120;case T_SPACE:return 80;default:return 0;}}
+function stable(i,from,dc){const ls=[];for(let t=2;t<=12;t++)ls[t]=lscore(i,(from+t)%NT);const s=[];for(let a=1;a<=6;a++){s[a]=[];for(let b=1;b<=6;b++){let v=ls[a+b];if(a==b)v=(dc==2)?-150:v+40;s[a][b]=v;}}return s;}
+function ev36(s){let t=0;for(let a=1;a<=6;a++)for(let b=1;b<=6;b++)t+=s[a][b];return t/36;}
+const maxl_of=i=>(C.first_lap_limit&&g.p[i].laps==0)?1:3;
+function buy_build(i,pos,isnew){const p=g.p[i],res=RES(i);let maxl=maxl_of(i);
+ if(TT[pos]==T_TOUR){if(isnew){const c=land_cost(pos);if(p.cash-c>=res){p.cash-=c;g.owner[pos]=i;g.level[pos]=0;g.invested[pos]=c;}}return;}
+ if(maxl==1&&canuse(p,A_TURBO)){let tot=isnew?land_cost(pos):0;const lv=isnew?0:g.level[pos];for(let l=lv+1;l<=3;l++)tot+=build_cost(pos,l);if(lv<3&&p.cash-tot>=res){use(p,A_TURBO);maxl=3;}}
+ let disc=1,freeland=0;
+ if(canuse(p,A_SALE)&&(isnew||g.level[pos]<maxl)&&GP[TG[pos]]>=150&&maxl==3){use(p,A_SALE);freeland=1;disc=0;}
+ if(isnew){const c=freeland?0:r10(land_cost(pos)*disc);if(p.cash-c<res)return;p.cash-=c;g.owner[pos]=i;g.level[pos]=0;g.invested[pos]=c;}
+ while(g.level[pos]<maxl){const c=r10(build_cost(pos,g.level[pos]+1)*disc);if(p.cash-c<res)break;p.cash-=c;g.level[pos]++;g.invested[pos]+=c;}}
+function next_card(){if(g.deckpos>=18){for(let k=0;k<18;k++)g.deck[k]=k;for(let k=17;k>0;k--){const j=rnd(k+1);const t=g.deck[k];g.deck[k]=g.deck[j];g.deck[j]=t;}g.deckpos=0;}return g.deck[g.deckpos++];}
+function apply_card(i,depth,c){const p=g.p[i];switch(c){case 0:case 1:p.cash+=200;break;case 2:p.cash+=100;break;case 3:pay(i,100,-1);break;
+ case 4:for(let j=0;j<NP;j++)if(j!=i&&g.p[j].alive)pay(j,50,i);break;case 5:for(let j=0;j<NP;j++)if(j!=i&&g.p[j].alive&&p.alive)pay(i,50,j);break;
+ case 6:{let lv=0;for(let k=0;k<NT;k++)if(g.owner[k]==i&&TT[k]==T_CITY)lv+=g.level[k];if(lv)pay(i,30*lv,-1);}break;case 7:pay(i,150,-2);break;case 8:fwd_to(i,0);break;
+ case 9:p.pos=10;p.island=3;break;case 10:fwd_to(i,30);p.space=1;break;case 11:p.pos=(p.pos+NT-3)%NT;if(depth<3)resolve(i,depth+1);break;case 12:case 13:p.esc++;break;case 14:case 15:p.freet++;break;case 16:case 17:gain(i);break;}}
+function resolve(i,depth){const p=g.p[i],pos=p.pos;switch(TT[pos]){case T_CITY:case T_TOUR:{const o=g.owner[pos];if(o<0)buy_build(i,pos,1);else if(o==i)buy_build(i,pos,0);else{let tl=toll(pos);
+ if(p.freet>0&&tl>=100){p.freet--;tl=0;}else if(canuse(p,A_FREE)&&(tl>=(p.smart?150:1)||tl>p.cash)){use(p,A_FREE);tl=tl>400?tl-400:0;}else if(canuse(p,A_HALF)&&tl>=(p.smart?150:1)){use(p,A_HALF);tl=r10(tl*0.5);}
+ g.trap[pos]=0;if(tl>0&&!pay(i,tl,o))return;
+ if(TT[pos]==T_CITY&&g.owner[pos]==o&&g.level[pos]<3&&canuse(p,A_TAKE)){const cost=r10(g.invested[pos]*C.takeover_mult);if(g.invested[pos]>=(p.smart?100:0)&&p.cash-cost>=RES(i)){use(p,A_TAKE);p.cash-=cost;g.p[o].cash+=cost;g.owner[pos]=i;g.invested[pos]=cost;buy_build(i,pos,0);}}}}break;
+ case T_KEY:apply_card(i,depth,next_card());break;case T_FUNDPAY:pay(i,C.fund_pay,-2);break;case T_FUNDGET:p.cash+=g.fund;g.fund=0;break;case T_ISLAND:p.island=3;break;case T_SPACE:p.space=1;break;}}
+function start_abilities(i){const p=g.p[i];if(canuse(p,A_CASH)&&p.cash<200){use(p,A_CASH);p.cash+=300;return;}if(p.smart&&p.hand.length<C.hold_max)return;
+ if(canuse(p,A_SWAPLAND)){for(let t=0;t<NT;t++){const o=g.owner[t];if(o<0||o==i||TT[t]!=T_CITY||g.level[t]>=3)continue;const gr=TG[t];let mine=0;for(let k=0;k<NT;k++)if(TT[k]==T_CITY&&TG[k]==gr&&g.owner[k]==i)mine++;if(mine!=2)continue;
+  let m=-1;for(let k=0;k<NT;k++)if(g.owner[k]==i&&TT[k]==T_CITY&&TG[k]!=gr&&!owns_mono(i,TG[k])&&(m<0||g.invested[k]<g.invested[m]))m=k;if(m<0)continue;let diff=g.invested[t]-g.invested[m];if(diff<0)diff=0;if(p.cash-diff<RES(i))continue;
+  use(p,A_SWAPLAND);p.cash-=diff;g.p[o].cash+=diff;g.owner[t]=i;g.owner[m]=o;g.trap[t]=g.trap[m]=0;return;}}
+ if(canuse(p,A_SWAPPOS)&&!p.island){let s=stable(i,p.pos,0);const mine=ev36(s);let bj=-1,bg=THR(i);for(let j=0;j<NP;j++)if(j!=i&&g.p[j].alive&&!g.p[j].island){s=stable(i,g.p[j].pos,0);const e=ev36(s)-mine;if(e>bg){bg=e;bj=j;}}if(bj>=0){use(p,A_SWAPPOS);const t=p.pos;p.pos=g.p[bj].pos;g.p[bj].pos=t;return;}}
+ if(canuse(p,A_UPG)){let best=-1;const ml=maxl_of(i);for(let k=0;k<NT;k++)if(g.owner[k]==i&&TT[k]==T_CITY&&g.level[k]<ml&&(best<0||GP[TG[k]]>GP[TG[best]]))best=k;if(best>=0){use(p,A_UPG);g.level[best]++;g.invested[best]+=build_cost(best,g.level[best]);return;}}
+ if(canuse(p,A_TRAP)){let best=-1,bt=0;for(let k=0;k<NT;k++)if(g.owner[k]==i&&!g.trap[k]){const t=toll(k);if(t>bt){bt=t;best=k;}}if(best>=0&&bt>=100){use(p,A_TRAP);g.trap[best]=1;return;}}
+ if(canuse(p,A_KEY)){let n=0;for(let k=0;k<NT;k++)if(g.owner[k]==i)n++;if(n>=4){use(p,A_KEY);p.cash+=50*n;return;}}
+ if(canuse(p,A_SAL2)){use(p,A_SAL2);p.sal2=1;return;}if(canuse(p,A_CASH)){use(p,A_CASH);p.cash+=300;return;}}
+function choose_space_dest(i){let best=0,bs=-1e9;const p=g.p[i];for(let d=0;d<NT;d++){if(d==30)continue;let v=lscore(i,d);if(d<=p.pos)v+=C.salary;if(v>bs){bs=v;best=d;}}return best;}
+function take_turn(i){const p=g.p[i];p.usedturn=0;p.turns++;start_abilities(i);if(!p.alive)return;
+ if(p.island>0){if(p.esc>0){p.esc--;p.island=0;}else if(p.cash>=C.island_pay+800){p.cash-=C.island_pay;p.island=0;}else{const a=d6(),b=d6();if(a==b){p.island=0;fwd(i,a+b);resolve(i,0);}else p.island--;return;}}
+ if(p.space){const d=choose_space_dest(i);p.space=0;fwd_to(i,d);resolve(i,0);return;}
+ let dcount=0;for(;;){let s=null,have=0,pre=-1;
+  if(!p.usedturn&&(has(p,A_FIX)||has(p,A_THREE)||has(p,A_SPACE))){s=stable(i,p.pos,dcount);have=1;const ev=ev36(s);let bg=THR(i);
+   if(has(p,A_FIX)){let t=0;for(let a=1;a<=6;a++){let m=-1e9;for(let b=1;b<=6;b++)if(s[a][b]>m)m=s[a][b];t+=m;}t/=6;if(t-ev>bg){bg=t-ev;pre=A_FIX;}}
+   if(has(p,A_THREE)){let t=0;for(let a=1;a<=6;a++)for(let b=1;b<=6;b++)for(let c=1;c<=6;c++){let m=s[a][b];if(s[a][c]>m)m=s[a][c];if(s[b][c]>m)m=s[b][c];t+=m;}t/=216;if(t-ev>bg){bg=t-ev;pre=A_THREE;}}
+   if(pre<0&&has(p,A_SPACE)&&ev<-100&&p.cash-300>=RES(i))pre=A_SPACE;}
+  if(pre==A_SPACE){use(p,A_SPACE);p.cash-=300;fwd_to(i,30);p.space=1;return;}
+  let a=d6(),b=d6();
+  if(pre==A_FIX){use(p,A_FIX);let bb=1;for(let x=1;x<=6;x++)if(s[a][x]>s[a][bb])bb=x;b=bb;}
+  if(pre==A_THREE){use(p,A_THREE);const c=d6();let x=a,y=b,m=s[a][b];if(s[a][c]>m){m=s[a][c];x=a;y=c;}if(s[b][c]>m){m=s[b][c];x=b;y=c;}a=x;b=y;}
+  let steps=a+b,back=0,dbl=a==b;
+  if(!p.usedturn&&(has(p,A_RR1)||has(p,A_RR2)||has(p,A_ADJ)||has(p,A_REV))){if(!have){s=stable(i,p.pos,dcount);have=1;}const sn=s[a][b];let bg=THR(i),opt=-1,keep=0;
+   if(has(p,A_RR1)){let ka=0,kb=0;for(let x=1;x<=6;x++){ka+=s[a][x];kb+=s[x][b];}ka/=6;kb/=6;const m=ka>kb?ka:kb;if(m-sn>bg){bg=m-sn;opt=A_RR1;keep=ka>=kb?0:1;}}
+   if(has(p,A_RR2)){const e=ev36(s);if(e-sn>bg){bg=e-sn;opt=A_RR2;}}
+   if(has(p,A_ADJ)){const up=lscore(i,(p.pos+steps+1)%NT),dn=-1e9;let m=up>dn?up:dn;if(dbl)m+=(dcount==2)?0:40;if(dbl&&dcount==2)m=-150;if(m-sn>bg){bg=m-sn;opt=A_ADJ;keep=1;}}
+   const rs=a<b?a:b;if(has(p,A_REV)){let m=lscore(i,(p.pos-rs+NT)%NT);if(dbl)m=(dcount==2)?-150:m+40;if(m-sn>bg){bg=m-sn;opt=A_REV;}}
+   if(opt>=0){use(p,opt);if(opt==A_RR1){if(keep==0)b=d6();else a=d6();steps=a+b;dbl=a==b;}else if(opt==A_RR2){a=d6();b=d6();steps=a+b;dbl=a==b;}else if(opt==A_ADJ)steps+=keep;else if(opt==A_REV)back=1;}}
+  if(dbl){dcount++;if(dcount==3){p.pos=10;p.island=3;return;}}
+  if(back)p.pos=(p.pos-(a<b?a:b)+NT)%NT;else fwd(i,steps);
+  resolve(i,0);if(!p.alive||p.island||p.space)break;
+  if(!dbl){if(canuse(p,A_ISL)){const s2=stable(i,p.pos,0);if(ev36(s2)>0){use(p,A_ISL);dcount=0;continue;}}break;}}}
+function play(seed){g={p:[],owner:Array(NT).fill(-1),level:Array(NT).fill(-1),invested:Array(NT).fill(0),trap:Array(NT).fill(0),fund:0,round:0,elim:0,deck:[],deckpos:18,fest:-1,rs:Engine_seed(seed)};
+ for(let i=0;i<NP;i++){g.p[i]={cash:C.start_cash+i*C.seat_bonus,pos:0,alive:1,island:0,space:0,laps:0,esc:0,freet:0,hand:[],sal2:0,usedturn:0,turns:0,smart:1};gain(i);}
+ let leader=-1,lc=0,late=0,alive=NP;for(g.round=1;g.round<=C.max_rounds;g.round++){if(C.festival&&g.round>=6&&(g.round-1)%5==0)g.fest=rnd(8);
+  for(let i=0;i<NP;i++){if(g.p[i].alive)take_turn(i);alive=0;for(let j=0;j<NP;j++)alive+=g.p[j].alive;if(alive<=1)break;}
+  let bl=-1,ba=-1;for(let j=0;j<NP;j++)if(g.p[j].alive){const a=assets(j);if(a>ba){ba=a;bl=j;}}if(leader>=0&&bl!=leader){lc++;if(C.turn_limit&&g.round>C.turn_limit-5)late++;}leader=bl;
+  if(alive<=1)break;if(C.turn_limit&&g.round>=C.turn_limit)break;}
+ let win=-1,wa=-1,wc=-1;for(let j=0;j<NP;j++)if(g.p[j].alive){const a=assets(j);if(a>wa||(a==wa&&g.p[j].cash>wc)){wa=a;wc=g.p[j].cash;win=j;}}return {win,late,lc};}
+function Engine_seed(seed){const sv=g;g={rs:(BigInt(seed)*0x9E3779B97F4A7C15n+12345n)&M};for(let k=0;k<20;k++)xr();const r=g.rs;g=sv;return r;}
+function Engine_seed_old(seed){let h=(seed>>>0)^0x9E3779B9;const st=[0x243F6A88^h,0x85A308D3+h,0x13198A2E^(h*7),0x03707344+h*13].map(x=>x>>>0);const sv=g;g={rs:st};for(let k=0;k<20;k++)u32();g=sv;return st;}
+const N=+(location.hash.slice(1)||10000);const seat=[0,0,0,0];let l1=0,lcs=0;for(let k=0;k<N;k++){const r=play(1000003+k+1);seat[r.win]++;if(r.late)l1++;lcs+=r.lc;}
+window.__r={seat:seat.map(x=>(100*x/N).toFixed(1)),late:(100*l1/N).toFixed(1),lc:(lcs/N).toFixed(2)};
+document.getElementById('o').textContent=JSON.stringify(window.__r);
+</script>
