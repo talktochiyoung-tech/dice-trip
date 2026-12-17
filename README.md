@@ -22,3 +22,7 @@
 ## 3D 모델
 
 `models/`의 동물 말과 랜드마크 10곳은 poly.pizza 무료 모델이에요 (CC-BY 3.0 / CC0). 출처는 [CREDITS.md](CREDITS.md). 나머지 랜드마크 14곳은 `js/landmarks3d.js`에서 코드로 만들어요.
+
+## 올릴 때
+
+파일을 고치면 `index.html`의 `?v=숫자`와 `sw.js`의 `dicetrip-v숫자`를 같이 올려요. 그래야 기기에 남은 예전 파일 대신 새 파일을 받아요.

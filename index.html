@@ -12,7 +12,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 
@@ -79,18 +79,18 @@
 <div id="modal" class="modal hidden"><div class="modal-box" id="modalBox"></div></div>
 <div id="fx"></div>
 
-<script src="js/settings.js"></script>
-<script src="js/flags.js"></script>
-<script src="js/engine.js"></script>
-<script src="js/ai.js"></script>
-<script src="js/sound.js"></script>
+<script src="js/settings.js?v=8"></script>
+<script src="js/flags.js?v=8"></script>
+<script src="js/engine.js?v=8"></script>
+<script src="js/ai.js?v=8"></script>
+<script src="js/sound.js?v=8"></script>
 <script type="module">
 // 3D 보드(Three.js)를 먼저 불러오고, 안 되면 2D로 해요
-import('./js/board3d.js').catch(e => console.warn('3D 보드를 못 불러왔어요', e)).finally(() => {
-  const s = document.createElement('script'); s.src = 'js/ui.js'; document.body.appendChild(s);
+import('./js/board3d.js?v=8').catch(e => console.warn('3D 보드를 못 불러왔어요', e)).finally(() => {
+  const s = document.createElement('script'); s.src = 'js/ui.js?v=8'; document.body.appendChild(s);
 });
 </script>
-<script nomodule src="js/ui.js"></script>
+<script nomodule src="js/ui.js?v=8"></script>
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});</script>
 </body>
 </html>
