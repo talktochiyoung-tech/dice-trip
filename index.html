@@ -57,16 +57,20 @@
     </div>
   </div>
   <aside id="side">
-    <div id="roundBox"></div>
-    <div id="players"></div>
-    <div id="fundBox"></div>
-    <div class="side-btns">
-      <button id="btnVoice" class="sbtn">🔇 음성</button>
-      <button id="btnSpeed" class="sbtn">🐢 보통</button>
-      <button id="btnView" class="sbtn">🗺️ 2D로</button>
-      <button id="btnHelp" class="sbtn">❓ 도움말</button>
-      <button id="btnMenu" class="sbtn">🏠 그만</button>
+    <div id="topbar">
+      <div id="roundBox"></div>
+      <div id="fundBox"></div>
     </div>
+    <div class="side-btns">
+        <button id="btnSfx" class="sbtn"></button>
+        <button id="btnMusic" class="sbtn"></button>
+        <button id="btnVoice" class="sbtn"></button>
+        <button id="btnSpeed" class="sbtn"></button>
+        <button id="btnView" class="sbtn"></button>
+        <button id="btnHelp" class="sbtn"><i>❓</i><span>도움말</span></button>
+        <button id="btnMenu" class="sbtn"><i>⏸️</i><span>그만</span></button>
+    </div>
+    <div id="players"></div>
   </aside>
 </section>
 
@@ -78,6 +82,7 @@
 <script src="js/settings.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/ai.js"></script>
+<script src="js/sound.js"></script>
 <script type="module">
 // 3D 보드(Three.js)를 먼저 불러오고, 안 되면 2D로 해요
 import('./js/board3d.js').catch(e => console.warn('3D 보드를 못 불러왔어요', e)).finally(() => {

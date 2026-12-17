@@ -18,6 +18,8 @@ const S = {
 const prefs = (() => { try { return JSON.parse(localStorage.getItem(PREF_KEY) || '{}'); } catch(e){ return {}; } })();
 function savePrefs(){ try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch(e){} }
 S.speed = prefs.speed || 1;
+const snd = (n, a) => { if (window.Sound && !S.replaying) Sound.play(n, a); };
+if (window.Sound) { Sound.setSfx(prefs.sfx !== false); }
 
 /* ================= 시작 화면 ================= */
 function loadSeats(){
@@ -62,6 +64,7 @@ function renderSeats(){
   });
 }
 function showSetup(){
+  if (window.Sound) Sound.setMusic(false);
   $('setup').classList.remove('hidden'); $('game').classList.add('hidden'); closeModal();
   $('resumeBox').classList.toggle('hidden', !localStorage.getItem(SAVE_KEY));
   renderPresets(); renderSeats();
@@ -182,6 +185,7 @@ function newGame(cfg, players, seed, answers){
   S.voice = prefs.voice != null ? prefs.voice : !!cfg.voice;
   $('setup').classList.add('hidden'); $('game').classList.remove('hidden'); closeModal();
   buildBoard(); updateSideButtons(); render();
+  if (window.Sound) Sound.setMusic(!!prefs.music);
   drive(S.gameId);
 }
 function save(){
@@ -229,7 +233,7 @@ function buildBoard(){
   S.v3 = use3d();
   $('game').classList.toggle('g3d', S.v3);
   if (S.v3) {
-    $('boardWrap').appendChild($('center')); $('boardWrap').appendChild($('banner'));
+    $('boardWrap').appendChild($('center')); $('center').prepend($('banner'));
     window.Board3D.init($('board3d'), S.g, tileClick);
     return;
   }
@@ -298,18 +302,19 @@ function renderSide(){
   const pm = E.pmult(g); if (pm > 1) notes.push(`📈 땅값·통행료 ×${pm.toFixed(1)}`);
   $('roundBox').innerHTML = rb + notes.map(n => `<small>${n}</small>`).join('');
   const rank = E.rank(g);
+  const CORN = { 2:['bl','tr'], 3:['bl','tl','tr'] }[g.p.length] || ['bl','tl','tr','br'];
   $('players').innerHTML = g.p.map((p, k) => {
     const hand = p.hand.map(a => `<span title="${AB[a].desc}">${AB[a].icon} ${AB[a].name}</span>`).join('')
       + (p.esc ? `<span class="tk">🛶×${p.esc}</span>` : '') + (p.freet ? `<span class="tk">🎫×${p.freet}</span>` : '');
     const st = [];
     if (!p.alive) st.push('😭 파산'); if (p.island) st.push(`🏝️ 섬 (${p.island}번 남음)`); if (p.space) st.push('🎈 열기구 대기');
     if (p.sal3) st.push('💰 다음 월급 3배'); if (p.laps === 0 && c.firstLapLimit) st.push('1바퀴째: 집까지만');
-    return `<div class="pc ${g.cur === k ? 'cur' : ''} ${p.alive ? '' : 'dead'}" id="pc${k}" style="--pc:${p.color}">
-      <div class="top"><span class="em">${p.emoji}</span><span class="nm">${esc(p.name)}</span>${p.ai ? '🤖' : ''}<span class="rk">${rank.indexOf(k) + 1}등</span></div>
+    return `<div class="pc c-${CORN[k]} ${g.cur === k ? 'cur' : ''} ${p.alive ? '' : 'dead'}" id="pc${k}" style="--pc:${p.color}">
+      <div class="top"><span class="em">${p.emoji}</span><span class="nm">${esc(p.name)}</span>${p.ai ? '🤖' : ''}<span class="rk r${rank.indexOf(k) + 1}">${rank.indexOf(k) + 1}등</span></div>
       <div class="money">${fmt(p.cash)}<small>총 ${fmt(E.assets(g, k))}</small></div>
       <div class="hand">${hand}</div>${st.length ? `<div class="state">${st.join(' · ')}</div>` : ''}</div>`;
   }).join('');
-  $('fundBox').textContent = `🐷 가족 저금통: ${fmt(g.fund)}`;
+  $('fundBox').textContent = S.v3 ? `🐷 ${fmt(g.fund)}` : `🐷 가족 저금통: ${fmt(g.fund)}`;
 }
 function groupNames(gr){ return TILES.filter(t => t.type === E.T.CITY && t.group === gr).map(t => t.name).join('·'); }
 // 받침 따라 을/를, 으로/로
@@ -345,7 +350,7 @@ function choose(opts, extraHTML){
     const mk = o => {
       const b = document.createElement('button');
       b.className = 'opt ' + (o.cls || ''); b.innerHTML = o.html; b.disabled = !!o.dis;
-      b.onclick = () => { clearActions(); res(o.val); };
+      b.onclick = () => { snd('tap'); clearActions(); res(o.val); };
       if (o.hl != null) { b.onpointerenter = () => hl([o.hl]); }
       return b;
     };
@@ -362,7 +367,7 @@ function choose(opts, extraHTML){
 let pickRes = null, pickSet = new Set();
 function clearPick(){ document.querySelectorAll('#board .tile.pick').forEach(t => t.classList.remove('pick')); pickRes = null; pickSet = new Set(); if (S.v3) window.Board3D.setPick([]); }
 function tileClick(i){
-  if (pickRes) { if (pickSet.has(i)) { const r = pickRes; clearPick(); r(i); } return; }
+  if (pickRes) { if (pickSet.has(i)) { snd('ok'); const r = pickRes; clearPick(); r(i); } return; }
   if (S.g && $('modal').classList.contains('hidden')) tileInfo(i);
 }
 // 칸을 누르면 자세히 보여줘요 (작은 글씨를 못 읽어도 괜찮게)
@@ -536,29 +541,54 @@ async function anytimeTarget(k, ab){
   }
   return null;
 }
+// 사기 창: 땅 → 집 → 빌딩 → 호텔 카드를 눌러 고르고, 통행료와 낼 돈을 미리 보여줘요
 function askBuy(q){
   const g = S.g, k = q.p, p = g.p[k], pos = q.pos, t = TILES[pos];
   const cur = q.isnew ? -1 : g.level[pos];
+  const isTour = E.TT[pos] === E.T.TOUR, maxAll = isTour ? 0 : 3;
+  const top = Math.min(maxAll, q.canTurbo ? 3 : q.maxl);
   const stepCost = l => l === 0 ? E.landCost(g, pos) : E.buildCost(g, pos, l);
-  const opts = [];
-  let cum = 0;
-  const top = q.canTurbo ? 3 : q.maxl;
-  for (let l = cur + 1; l <= top; l++) {
-    cum += stepCost(l);
-    const turbo = l > q.maxl;
-    const label = (q.isnew ? '' : '+') + BLD.slice(cur + 1, l + 1).join('') + ' ' + BLD_NAME[l] + (l > 0 && q.isnew ? '까지' : '');
-    opts.push({ html:`${turbo ? '🚀 ' : ''}${label}<small>-${fmt(cum)}</small>`, val:{ target:l, turbo }, cls: turbo ? 'ab' : '', dis: p.cash < cum, row: turbo ? '✨ 초고속 건설 능력' : null });
-  }
-  if (q.canSale && q.maxl === 3) opts.push({ html:`🎁 공짜로 ${BLD_NAME[3]}까지!<small>공짜 건설 능력</small>`, val:{ target:3, sale:true }, cls:'ab good', row:'✨ 공짜 건설 능력' });
-  const any = opts.some(o => !o.dis);
+  const cum = l => { let v = 0; for (let x = cur + 1; x <= l; x++) v += stepCost(x); return v; };
+  const sale = q.canSale && q.maxl === 3;
+  if (top <= cur && !sale) return Promise.resolve({ target:-1 });
   const head = `${t.icon} ${t.name}`;
-  if (!opts.length) return Promise.resolve({ target:-1 });
-  if (!any) return say(`${head}: 돈이 모자라서 못 사요 😢`, 1400, true).then(() => ({ target:-1 }));
-  say(q.isnew ? `🛒 ${t.icon} ${eul(t.name)} 살까요?` : `🏗️ ${head}에 더 지을까요?`, 0, true);
-  if (q.maxl === 1 && E.TT[pos] === E.T.CITY && !q.canTurbo) opts.push({ html:'<small>첫 바퀴엔 집까지만 지을 수 있어요</small>', val:{ target:-1 }, dis:true });
-  opts.push({ html:'안 살래요', val:{ target:-1 }, cls:'warn' });
+  if (p.cash < cum(cur + 1) && !sale) return say(`${head}: 돈이 모자라서 못 사요 😢`, 1400, true).then(() => ({ target:-1 }));
+  const tollAt = l => { const so = g.owner[pos], sl = g.level[pos]; g.owner[pos] = k; g.level[pos] = l; try { return E.toll(g, pos); } finally { g.owner[pos] = so; g.level[pos] = sl; } };
+  let sel = cur; for (let l = cur + 1; l <= Math.min(top, q.maxl); l++) if (p.cash >= cum(l)) sel = l;
+  if (sel === cur && top > q.maxl && p.cash >= cum(cur + 1)) sel = cur + 1;
   hl([pos]);
-  return choose(opts);
+  speak(q.isnew ? `${eul(t.name)} 살까요?` : `${t.name}에 더 지을까요?`);
+  say(q.isnew ? `🛒 ${t.icon} ${eul(t.name)} 살까요?` : `🏗️ ${head}에 더 지을까요?`, 0);
+  return new Promise(res => {
+    const gc = isTour ? '#0ea5e9' : E.GROUP_COLORS[t.group];
+    const pic = l => { const u = S.v3 && window.Board3D.thumb ? window.Board3D.thumb(l, p.color) : ''; return u ? `<img src="${u}" alt="">` : `<div class="em2">${BLD[l]}</div>`; };
+    const draw = () => {
+      const cards = [];
+      for (let l = 0; l <= maxAll; l++) {
+        const have = l <= cur, lock = l > top, turbo = !lock && l > q.maxl, poor = !have && p.cash < cum(l);
+        const cls = ['lv', have ? 'have' : '', l <= sel && !have ? 'on' : '', lock ? 'lock' : '', poor ? 'poor' : ''].join(' ');
+        const tag = lock ? `<div class="tag">🔒 ${cur < 0 && q.maxl === 0 ? '못 지어요' : '2바퀴째부터'}</div>` : turbo ? `<div class="tag turbo">🚀 초고속 건설</div>` : '';
+        cards.push(`<button class="${cls}" data-l="${l}"><i class="chk"></i><b>${isTour ? '관광지' : BLD_NAME[l]}</b>${pic(l)}${tag}<div class="cost">${have ? '가지고 있어요' : '🪙 ' + fmt(stepCost(l))}</div></button>`);
+      }
+      const pay = sel > cur ? cum(sel) : 0;
+      openModal(`<div class="buy"><div class="buy-head" style="--gc:${gc}"><span class="fl">${t.icon}</span>${esc(t.name)}</div>
+        <div class="lvls">${cards.join('')}</div>
+        <div class="buy-sum"><span>통행료</span><b class="tl">${sel >= 0 ? fmt(tollAt(sel)) : '-'}</b><span>낼 돈</span><b class="pay">${fmt(pay)}</b><span>남는 돈</span><b class="left">${fmt(p.cash - pay)}</b></div>
+        ${q.maxl === 1 && !q.canTurbo && !isTour ? '<p>첫 바퀴엔 집까지만 지을 수 있어요</p>' : ''}
+        <div class="mrow"><button class="gbtn yes" id="bYes" ${sel > cur ? '' : 'disabled'}>${q.isnew ? '🛒 사기' : '🏗️ 짓기'}</button><button class="gbtn no" id="bNo">안 살래요</button></div>
+        ${sale ? '<div class="mrow"><button class="gbtn sale" id="bSale">🎁 공짜 건설 능력으로 호텔까지 공짜!</button></div>' : ''}</div>`);
+      $('modalBox').querySelectorAll('.lv').forEach(el => el.onclick = () => {
+        const l = +el.dataset.l;
+        if (l <= cur || l > top || p.cash < cum(l)) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); snd('wrong'); return; }
+        snd('tap'); sel = sel === l ? l - 1 : l; draw();
+      });
+      const done = v => { snd(v.target >= 0 ? 'ok' : 'tap'); closeModal(); hl([]); res(v); };
+      $('bYes').onclick = () => done({ target:sel, turbo: sel > q.maxl });
+      $('bNo').onclick = () => done({ target:-1 });
+      if (sale) $('bSale').onclick = () => done({ target:3, sale:true });
+    };
+    draw();
+  });
 }
 function askGain(q){
   const g = S.g, p = g.p[q.p];
@@ -587,7 +617,10 @@ function floatAt(k, amt){
   f.className = 'float ' + (amt > 0 ? 'plus' : 'minus'); f.textContent = (amt > 0 ? '+' : '') + fmt(amt);
   f.style.left = (r.left + r.width / 2 - 30) + 'px'; f.style.top = (r.top + 10) + 'px';
   $('fx').appendChild(f); setTimeout(() => f.remove(), 1500);
+  const sp = S.v3 && window.Board3D.screenPos(k);
+  if (sp) { const t = f.cloneNode(true); t.classList.add('tok'); t.style.left = (sp.x - 40) + 'px'; t.style.top = (sp.y - 20) + 'px'; $('fx').appendChild(t); setTimeout(() => t.remove(), 1500); }
 }
+const coins = (a, b, n) => { if (S.v3 && !S.replaying) window.Board3D.coins(a, b, n); };
 const who = k => `${S.g.p[k].emoji} ${esc(S.g.p[k].name)}`;
 async function animateMove(k, from, to, steps){
   const n = Math.abs(steps), dir = steps < 0 ? -1 : 1; let pos = from;
@@ -595,6 +628,7 @@ async function animateMove(k, from, to, steps){
   if (S.v3) { window.Board3D.setCurrent(k); window.Board3D.view('follow', k); if (!$('actions').children.length) $('msg').textContent = ''; }
   for (let s = 0; s < n; s++) {
     pos = (pos + dir + E.NT) % E.NT;
+    snd('step');
     if (S.v3) await window.Board3D.step(k, pos, (n > 12 ? 110 : 190) * S.speed);
     else { placeTok(k, pos); await wait(n > 12 ? 70 : 140); }
   }
@@ -608,58 +642,62 @@ async function showEvent(ev){
       if (g.cfg.turnLimit && g.cfg.finalStretch && ev.r === g.cfg.turnLimit - 4) { await say(`🏁 결승 구간! 마지막 5라운드는 통행료 ×${g.cfg.finalMult}`, 1600, true); render(); }
       if (g.cfg.turnLimit && ev.r === g.cfg.turnLimit) await say('⏰ 마지막 라운드예요!', 1200, true);
       break;
-    case 'fest': if (S.v3) window.Board3D.view('overview'); render(); await say(`🎉 깜짝 축제! ${groupNames(ev.grp)} 통행료 ×${g.cfg.festMult}`, 1800, true); break;
-    case 'turn': if (S.v3) window.Board3D.view('overview'); g.cur = k; S.pending = null; render(); setBanner(k); showDice([]); $('msg').textContent = ''; if (g.p[k].ai) await wait(450); break;
+    case 'fest': snd('fest'); if (S.v3) window.Board3D.view('overview'); render(); await say(`🎉 깜짝 축제! ${groupNames(ev.grp)} 통행료 ×${g.cfg.festMult}`, 1800, true); break;
+    case 'turn': if (S.v3) window.Board3D.view('overview'); if (!g.p[k].ai) snd('turn'); g.cur = k; S.pending = null; render(); setBanner(k); showDice([]); $('msg').textContent = ''; if (g.p[k].ai) await wait(450); break;
     case 'dice': {
+      snd('dice', (S.v3 ? 950 : 520) * S.speed);
       if (S.v3) { showDice([]); window.Board3D.view('overview'); await window.Board3D.roll([ev.a, ev.b], 950 * S.speed); }
       else if (!ev.re) { const t0 = Date.now(); while (Date.now() - t0 < 520 * S.speed) { showDice([1 + Math.random() * 6 | 0, 1 + Math.random() * 6 | 0], ['roll', 'roll']); await sleep(70); } }
       if (!S.v3) showDice([ev.a, ev.b]);
+      if (ev.a === ev.b) snd('double');
       await say(`${ev.a} + ${ev.b} = ${ev.a + ev.b}${ev.a === ev.b ? ' 더블!' : ''}`, 500, `${ev.a + ev.b}${ev.a === ev.b ? ', 더블' : ''}`);
       break;
     }
     case 'move': await animateMove(k, ev.from, ev.to, ev.steps); break;
     case 'jump': if (S.v3) window.Board3D.view('follow', k); placeTok(k, ev.to); await wait(400); break;
-    case 'land': hl([ev.pos]); render(); await wait(250); break;
+    case 'land': snd('land'); hl([ev.pos]); render(); await wait(250); break;
     case 'salary': {
       const extra = []; if (ev.parts.includes('last')) extra.push(`꼴찌 보너스 +${g.cfg.lastBonus}`); if (ev.parts.includes('lead')) extra.push('1등이라 월급은 저금통에 기부'); if (ev.parts.includes('triple')) extra.push('월급 3배!');
-      render(); floatAt(k, ev.amt);
+      render(); floatAt(k, ev.amt); snd('salary'); coins(null, k, 7);
       await say(`🏁 출발! 월급 +${fmt(ev.amt)}${extra.length ? '<br><small>' + extra.join(' · ') + '</small>' : ''}`, 1100, `월급 ${ev.amt}`);
       break;
     }
     case 'gain': render(); if (g.p[k].ai) await say(`${who(k)}: 능력 카드 ${AB[ev.ab].icon} ${AB[ev.ab].name}`, 900); break;
-    case 'buy': render(); await say(`🚩 ${who(k)}: ${TILES[ev.pos].name} 샀어요 (-${fmt(ev.amt)})`, 700); break;
-    case 'build': render(); await say(`${BLD[ev.level]} ${who(k)}: ${TILES[ev.pos].name}에 ${BLD_NAME[ev.level]}${ev.amt ? ' (-' + fmt(ev.amt) + ')' : ' (공짜)'}`, 650); break;
+    case 'buy': snd('buy'); render(); await say(`🚩 ${who(k)}: ${TILES[ev.pos].name} 샀어요 (-${fmt(ev.amt)})`, 700); break;
+    case 'build': snd('build'); render(); await say(`${BLD[ev.level]} ${who(k)}: ${TILES[ev.pos].name}에 ${BLD_NAME[ev.level]}${ev.amt ? ' (-' + fmt(ev.amt) + ')' : ' (공짜)'}`, 650); break;
     case 'pay': {
       render(); floatAt(k, -ev.amt); if (ev.to >= 0) floatAt(ev.to, ev.amt);
+      snd(ev.why === 'toll' || ev.why === 'trap' ? 'toll' : 'coinOut'); coins(k, ev.to >= 0 ? ev.to : null, ev.why === 'toll' || ev.why === 'trap' ? 9 : 5);
       const why = { toll:'통행료', trap:'🪤 함정 통행료!', fund:'🐷 저금통에 저금', card:'', bday:'🎂 생일 선물', treat:'🍕 한턱' }[ev.why] || '';
       const to = ev.to >= 0 ? ` → ${who(ev.to)}` : ev.to === -2 ? ' → 🐷' : '';
       await say(`💸 ${who(k)}${to} ${fmt(ev.amt)} <small>${why}</small>`, ev.why === 'toll' || ev.why === 'trap' ? 1100 : 700, ev.why === 'toll' || ev.why === 'trap' ? `통행료 ${ev.amt}` : false);
       break;
     }
     case 'sell': render(); await say(`🏦 돈이 모자라서 ${eul(TILES[ev.pos].name)} 반값에 팔았어요 (+${fmt(ev.amt)})`, 1200, true); break;
-    case 'bankrupt': render(); await say(`😭 ${who(k)} 파산!`, 2000, true); break;
+    case 'bankrupt': snd('bankrupt'); render(); await say(`😭 ${who(k)} 파산!`, 2000, true); break;
     case 'ticket': render(); await say('🎫 통행료 면제권으로 공짜!', 1000, true); break;
-    case 'ability': render(); await say(`✨ ${who(k)}: ${AB[ev.ab].icon} ${AB[ev.ab].name}!`, 1000, `${AB[ev.ab].name}`); break;
-    case 'gainCash': render(); floatAt(k, ev.amt); break;
+    case 'ability': snd('ability'); render(); await say(`✨ ${who(k)}: ${AB[ev.ab].icon} ${AB[ev.ab].name}!`, 1000, `${AB[ev.ab].name}`); break;
+    case 'gainCash': render(); floatAt(k, ev.amt); snd('coinIn'); coins(null, k, 4); break;
     case 'card': {
       const cd = E.CARDS[ev.card];
+      snd('card');
       openModal(`<h2>🍀 행운 카드</h2><div class="lcard"><div class="ic">${cd.icon}</div><b>${cd.name}</b><span>${cardDesc(ev.card)}</span></div><p>${who(k)}</p>`);
       speak(cd.name);
       await Promise.race([new Promise(r => { modalResolve = r; $('modal').onclick = closeModal; }), wait(1900)]);
       $('modal').onclick = null; modalResolve = null; closeModal(); render();
       break;
     }
-    case 'trap': render(); await say(`🪤 ${TILES[ev.pos].name}에 함정을 놓았어요`, 900); break;
+    case 'trap': snd('trap'); render(); await say(`🪤 ${TILES[ev.pos].name}에 함정을 놓았어요`, 900); break;
     case 'swappos': if (S.v3) window.Board3D.view('overview'); render(); await say(`🔀 ${who(k)} ↔ ${who(ev.j)} 자리 바꾸기!`, 1100); break;
     case 'swapland': render(); await say(`🏳️ ${who(k)}: ${TILES[ev.t2].name} ↔ ${TILES[ev.t1].name} 땅 교환!`, 1300); break;
     case 'takeover': render(); await say(`🤝 ${who(k)}: ${TILES[ev.pos].name} 인수!`, 1100); break;
-    case 'island': render(); await say(`🏝️ 모래섬! ${g.cfg.islandTurns}번 쉬어요`, 1100, true); break;
+    case 'island': snd('island'); render(); await say(`🏝️ 모래섬! ${g.cfg.islandTurns}번 쉬어요`, 1100, true); break;
     case 'escape': render(); await say({ ticket:'🛶 탈출권으로 탈출!', pay:`💰 ${ev.amt} 내고 탈출!`, double:'🎉 더블! 섬 탈출!' }[ev.how], 900, true); break;
     case 'stay': render(); await say(`🏝️ 아직 섬이에요 (${ev.left}번 남음)`, 900); break;
-    case 'triple': await say('😵 더블 3번! 모래섬으로 가요', 1300, true); break;
+    case 'triple': snd('island'); await say('😵 더블 3번! 모래섬으로 가요', 1300, true); break;
     case 'doubleAgain': if (g.p[k].ai) await say('더블! 한 번 더 🎲', 600); break;
-    case 'fly': await say(`🎈 ${ro(TILES[ev.to].name)} 날아가요!`, 700, true); break;
-    case 'fundGet': render(); floatAt(k, ev.amt); await say(`🐷 저금통 깨기! +${fmt(ev.amt)}`, 1200, true); break;
+    case 'fly': snd('fly'); await say(`🎈 ${ro(TILES[ev.to].name)} 날아가요!`, 700, true); break;
+    case 'fundGet': render(); floatAt(k, ev.amt); snd('fund'); coins(null, k, 12); await say(`🐷 저금통 깨기! +${fmt(ev.amt)}`, 1200, true); break;
     case 'gainSkip': break;
     case 'end': break;
   }
@@ -674,7 +712,7 @@ function cardDesc(id){
 /* ================= 끝 ================= */
 function showEnd(){
   const g = S.g, rk = E.rank(g), w = g.p[rk[0]];
-  speak(`${w.name} 우승!`);
+  speak(`${w.name} 우승!`); snd('win');
   openModal(`<h2>🏆 ${w.emoji} ${esc(w.name)} 우승!</h2>
     <p>${g.endReason === 'last' ? '마지막까지 남았어요' : '총자산(돈 + 땅·건물 값)이 가장 많아요'}</p>
     <div class="rank">${rk.map((k, n) => `<div><span>${['🥇','🥈','🥉','4️⃣'][n]}</span><span>${g.p[k].emoji} ${esc(g.p[k].name)}</span><b>${g.p[k].alive ? fmt(E.assets(g, k)) : '파산'}</b></div>`).join('')}</div>
@@ -694,12 +732,18 @@ function downloadLog(){
 
 /* ================= 옆 버튼 ================= */
 function updateSideButtons(){
-  $('btnVoice').textContent = S.voice ? '🔊 음성 켬' : '🔇 음성 끔';
-  $('btnSpeed').textContent = S.speed < 1 ? '🐇 빠르게' : '🐢 보통';
-  $('btnView').textContent = prefs.flat ? '🧊 3D로' : '🗺️ 2D로';
+  const lbl = (id, ic, tx, off) => { const b = $(id); b.innerHTML = `<i>${ic}</i><span>${tx}</span>`; b.title = tx; b.classList.toggle('off', !!off); };
+  const sfx = prefs.sfx !== false, mus = !!prefs.music;
+  lbl('btnSfx', sfx ? '🔔' : '🔕', sfx ? '효과음 켬' : '효과음 끔', !sfx);
+  lbl('btnMusic', '🎵', mus ? '음악 켬' : '음악 끔', !mus);
+  lbl('btnVoice', S.voice ? '🗣️' : '🤐', S.voice ? '음성 켬' : '음성 끔', !S.voice);
+  lbl('btnSpeed', S.speed < 1 ? '🐇' : '🐢', S.speed < 1 ? '빠르게' : '보통');
+  lbl('btnView', prefs.flat ? '🧊' : '🗺️', prefs.flat ? '3D로' : '2D로');
   $('btnView').classList.toggle('hidden', !(window.Board3D && window.Board3D.supported()));
 }
 $('btnVoice').onclick = () => { S.voice = !S.voice; prefs.voice = S.voice; savePrefs(); updateSideButtons(); if (S.voice) speak('음성 안내를 켰어요'); else try { speechSynthesis.cancel(); } catch(e){} };
+$('btnSfx').onclick = () => { prefs.sfx = prefs.sfx === false; savePrefs(); if (window.Sound) Sound.setSfx(prefs.sfx); updateSideButtons(); snd('ok'); };
+$('btnMusic').onclick = () => { prefs.music = !prefs.music; savePrefs(); if (window.Sound) Sound.setMusic(prefs.music); updateSideButtons(); };
 $('btnSpeed').onclick = () => { S.speed = S.speed < 1 ? 1 : 0.4; prefs.speed = S.speed; savePrefs(); updateSideButtons(); };
 $('btnMenu').onclick = () => {
   openModal(`<h2>그만할까요?</h2><p>지금까지 한 것은 저장돼요. 처음 화면에서 '이어하기'로 계속할 수 있어요.</p>
