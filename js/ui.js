@@ -101,7 +101,9 @@ function openSettings(){
     </div>
     <details style="text-align:left;margin-top:12px"><summary style="font-weight:700;cursor:pointer">🔧 고급: 전체 숫자 (JSON)</summary>
       <textarea id="json">${JSON.stringify(c, null, 1)}</textarea></details>
-    <div class="mrow"><button class="big go" id="sOk">확인</button><button class="big" id="sMine">⭐ 내 프리셋으로 저장</button><button class="big" id="sCancel">닫기</button></div>`);
+    <div class="mrow"><button class="big go" id="sOk">확인</button><button class="big" id="sMine">⭐ 내 프리셋으로 저장</button><button class="big" id="sCancel">닫기</button></div>
+    <div class="mrow"><button class="sbtn" id="sPin">🔐 부모님 비밀번호 바꾸기 (처음 0000)</button></div>`);
+  $('sPin').onclick = changePin;
   const read = () => {
     let base = S.cfg;
     try { base = JSON.parse($('json').value); } catch(e){ toastModal('JSON이 잘못됐어요', e.message); return null; }
@@ -117,6 +119,43 @@ function openSettings(){
   $('sOk').onclick = () => { const o = read(); if (o) { S.cfg = o; closeModal(); renderSeats(); } };
   $('sMine').onclick = () => { const o = read(); if (o) { S.cfg = o; Settings.saveMine(o); S.presetId = 'mine'; localStorage.setItem(PRESET_KEY, 'mine'); closeModal(); renderPresets(); renderSeats(); } };
   $('sCancel').onclick = closeModal;
+}
+
+/* ================= 비밀번호 (부모님) ================= */
+// 들어올 때마다 4자리 비밀번호를 물어요. 처음에는 0000, 설정에서 바꿔요.
+// 아이 잠금용일 뿐이에요: 공개 웹페이지라 진짜 보안은 아니에요.
+const PIN_KEY = 'dicetrip.pin';
+const getPin = () => localStorage.getItem(PIN_KEY) || '0000';
+function pinPad(box, title, sub, onFull, onCancel){
+  let v = '';
+  box.innerHTML = `<h2>${title}</h2><p>${sub || ''}</p><div class="pin-dots"></div>
+    <div class="pad">${[1,2,3,4,5,6,7,8,9].map(n => `<button data-k="${n}">${n}</button>`).join('')}
+    ${onCancel ? '<button data-k="x" class="sm">취소</button>' : '<span></span>'}<button data-k="0">0</button><button data-k="del" class="sm">⌫</button></div>`;
+  const dots = () => box.querySelector('.pin-dots').innerHTML = [0,1,2,3].map(i => `<i class="${i < v.length ? 'on' : ''}"></i>`).join('');
+  dots();
+  box.querySelectorAll('.pad button').forEach(b => b.onclick = () => {
+    const k = b.dataset.k;
+    if (k === 'x') return onCancel();
+    if (k === 'del') v = v.slice(0, -1); else if (v.length < 4) v += k;
+    dots();
+    if (v.length === 4) { const got = v; setTimeout(() => { if (onFull(got) === false) { v = ''; dots(); box.querySelector('.pin-dots').classList.add('shake'); setTimeout(() => box.querySelector('.pin-dots') && box.querySelector('.pin-dots').classList.remove('shake'), 400); } }, 120); }
+  });
+}
+function showLock(){
+  const lock = $('lock'); lock.classList.remove('hidden');
+  pinPad($('lockBox'), '🔐 부모님 비밀번호', '게임을 하려면 부모님이 비밀번호 4자리를 눌러 주세요', got => {
+    if (got !== getPin()) return false;
+    lock.classList.add('hidden'); $('lockBox').innerHTML = '';
+  });
+}
+function changePin(){
+  pinPad($('modalBox'), '🔐 새 비밀번호', '새 비밀번호 4자리를 눌러요', first => {
+    pinPad($('modalBox'), '🔐 한 번 더', '같은 숫자를 한 번 더 눌러요', second => {
+      if (second !== first) { toastModal('두 번이 달라요', '비밀번호를 바꾸지 않았어요. 다시 해 주세요.'); return; }
+      try { localStorage.setItem(PIN_KEY, first); } catch(e){}
+      toastModal('비밀번호를 바꿨어요', '다음부터 새 비밀번호로 들어와요.');
+    }, closeModal);
+  }, closeModal);
 }
 
 /* ================= 팝업 ================= */
@@ -645,4 +684,5 @@ $('btnHelp').onclick = () => {
 window.addEventListener('beforeunload', () => { if (S.g && !S.g.over) save(); });
 window.__S = S;
 showSetup();
+showLock();
 })();
