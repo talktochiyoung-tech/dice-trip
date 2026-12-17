@@ -40,8 +40,8 @@ const ABILITIES = {
   free:      { name:'통행료 감면', icon:'🛡️', when:'land', desc:'이번 통행료를 400까지 깎아요', val:6.7 },
   half:      { name:'반값 통행료', icon:'✂️', when:'land', desc:'이번 통행료 절반', val:3.8 },
   sale:      { name:'공짜 건설', icon:'🎁', when:'land', desc:'2바퀴째부터, 땅값 150 이상 도시를 공짜로', val:2.4 },
-  turbo:     { name:'초고속 건설', icon:'🚀', when:'land', desc:'첫 바퀴에도 호텔까지 지어요', val:4.5 },
-  take:      { name:'인수', icon:'🤝', when:'land', desc:'통행료 낸 뒤 그 땅을 1.5배에 사요', val:3.8 },
+  turbo:     { name:'초고속 건설', icon:'🚀', when:'land', desc:'바퀴 제한 없이 호텔까지 지어요', val:4.5 },
+  take:      { name:'싸게 인수', icon:'🤝', when:'land', desc:'남의 땅을 1.5배 값에 가져와요', val:3.8 },
   landbonus: { name:'땅 부자 보너스', icon:'🗺️', when:'any', desc:'내 땅 1곳당 +50', val:4.7 },
   trap:      { name:'함정', icon:'🪤', when:'any', desc:'내 땅 1곳 다음 통행료 ×3', val:4.1 },
   upg:       { name:'무료 증축', icon:'🏗️', when:'any', desc:'내 건물 1단계 공짜로 올리기', val:4.8 },
@@ -132,7 +132,21 @@ function toll(g, pos){
 function assets(g, i){ let a = g.p[i].cash; for (let k = 0; k < NT; k++) if (g.owner[k] === i) a += g.invested[k]; return a; }
 function isLast(g, i){ const a = assets(g, i); for (let j = 0; j < g.n; j++) if (j !== i && g.p[j].alive && assets(g, j) < a) return false; return true; }
 function isFirst(g, i){ const a = assets(g, i); for (let j = 0; j < g.n; j++) if (j !== i && g.p[j].alive && assets(g, j) > a) return false; return true; }
-function maxLevel(g, i){ return (g.cfg.firstLapLimit && g.p[i].laps === 0) ? 1 : 3; }
+// 지을 수 있는 가장 높은 단계 (랜드마크 빼고). 바퀴 제한: 1바퀴째 집 · 2바퀴째 빌딩 · 3바퀴째부터 호텔
+function maxLevel(g, i){
+  const c = g.cfg, laps = g.p[i].laps;
+  if (c.lapGate) return Math.min(3, laps + 1);
+  return (c.firstLapLimit && laps === 0) ? 1 : 3;
+}
+const TOPLV = g => g.cfg.landmark ? 4 : 3;  // 랜드마크가 켜져 있으면 4단계
+// 인수할 수 있나: 도시이고, 랜드마크가 아니고, 규칙이나 능력이 있을 때
+function takeInfo(g, i, pos){
+  const c = g.cfg, o = g.owner[pos];
+  if (TT[pos] !== T.CITY || o < 0 || o === i || g.level[pos] >= 4) return null;
+  const ab = canuse(g, i, 'take');
+  if (!ab && !c.takeover) return null;
+  return { ab, cost: r10(g.invested[pos] * (ab ? c.takeoverMult : c.takeBase)) };
+}
 function has(p, a){ return p.hand.indexOf(a) >= 0; }
 function canuse(g, i, a){ const p = g.p[i]; return g.cfg.abilities && !p.usedturn && has(p, a); }
 function reserve(g, i){ return g.p[i].smart ? g.cfg.aiReserve : 0; }
@@ -145,7 +159,7 @@ function lscore(g, i, pos){
     case T.CITY: case T.TOUR: {
       const o = g.owner[pos];
       if (o < 0) return (p.cash - landCost(g, pos) >= reserve(g, i)) ? 0.6 * basePrice(g, pos) : 0;
-      if (o === i) return (TT[pos] === T.CITY && g.level[pos] < 3) ? 0.4 * basePrice(g, pos) : 0;
+      if (o === i) return (TT[pos] === T.CITY && g.level[pos] < TOPLV(g)) ? 0.4 * basePrice(g, pos) : 0;
       return -toll(g, pos);
     }
     case T.KEY: return 20; case T.FUNDGET: return g.fund; case T.FUNDPAY: return -g.cfg.fundPay;
@@ -193,9 +207,17 @@ function* pay(g, i, amt, to, why){
   const p = g.p[i];
   if (g.cfg.debtMode) { p.cash -= amt; credit(g, to, amt); yield* emit(g, { t:'pay', p:i, to, amt, why }); return true; }
   if (p.cash < amt && g.cfg.abilities && has(p, 'cash')) { use(g, i, 'cash'); p.cash += g.cfg.ab.cash; yield* emit(g, { t:'ability', p:i, ab:'cash' }); }
+  // 다 팔아도 모자라면 그냥 다 팔고(파산), 아니면 팔 땅을 고르게 해요
+  let worth = p.cash; for (let k = 0; k < NT; k++) if (g.owner[k] === i) worth += Math.floor(g.invested[k] / 2);
   while (p.cash < amt) {
     let best = -1; for (let k = 0; k < NT; k++) if (g.owner[k] === i && (best < 0 || g.invested[k] < g.invested[best])) best = k;
     if (best < 0) break;
+    if (worth >= amt) {
+      // 요청 {type:'sell', p, need, options:[칸], cheap} → 팔 칸 번호
+      const options = []; for (let k = 0; k < NT; k++) if (g.owner[k] === i) options.push(k);
+      const a = yield { type:'sell', p:i, need: amt - p.cash, amt, options, cheap: best, why };
+      if (options.includes(a)) best = a;
+    }
     const got = Math.floor(g.invested[best] / 2); p.cash += got; release(g, best);
     yield* emit(g, { t:'sell', p:i, pos:best, amt:got });
   }
@@ -252,16 +274,18 @@ function* jump(g, i, dest, kind){ const from = g.p[i].pos; g.p[i].pos = dest; yi
 function* buyBuild(g, i, pos, isnew){
   const p = g.p[i], c = g.cfg;
   if (TT[pos] === T.TOUR && !isnew) return;
-  if (TT[pos] === T.CITY && !isnew && g.level[pos] >= 3) return;
+  if (TT[pos] === T.CITY && !isnew && g.level[pos] >= TOPLV(g)) return;
   let maxl = TT[pos] === T.TOUR ? 0 : maxLevel(g, i);
-  const canTurbo = TT[pos] === T.CITY && maxl === 1 && canuse(g, i, 'turbo');
-  const canSale = TT[pos] === T.CITY && canuse(g, i, 'sale') && c.groupPrices[TG[pos]] >= c.ab.saleMinPrice;
+  // 랜드마크: 이미 호텔이 있는 내 땅에 다시 오면 지을 수 있어요
+  if (TT[pos] === T.CITY && c.landmark && !isnew && g.level[pos] === 3) maxl = 4;
+  const canTurbo = TT[pos] === T.CITY && maxl < 3 && canuse(g, i, 'turbo');
+  const canSale = TT[pos] === T.CITY && canuse(g, i, 'sale') && c.groupPrices[TG[pos]] >= c.ab.saleMinPrice && (isnew || g.level[pos] < 3);
   const ans = (yield { type:'buy', p:i, pos, isnew, maxl, canTurbo, canSale }) || {};
   const res = ans.reserve || 0;
   if (ans.turbo && canTurbo) { yield* useEv(g, i, 'turbo'); maxl = 3; }
   let disc = 1;
-  if (ans.sale && canSale && maxl === 3 && (isnew || g.level[pos] < maxl)) { yield* useEv(g, i, 'sale'); disc = 0; }
-  const tgt = Math.min(ans.target == null ? -1 : ans.target, maxl);
+  if (ans.sale && canSale && maxl >= 3 && (isnew || g.level[pos] < 3)) { yield* useEv(g, i, 'sale'); disc = 0; }
+  const tgt = Math.min(ans.target == null ? -1 : ans.target, disc ? maxl : 3);
   if (isnew) {
     if (tgt < 0) return;
     const cost = r10(landCost(g, pos) * disc); if (p.cash - cost < res) return;
@@ -320,8 +344,10 @@ function* resolve(g, i, depth){
       else {
         let tl = toll(g, pos);
         if (tl > g.stats.maxToll) g.stats.maxToll = tl;
-        if (p.freet > 0 && tl >= 100) { p.freet--; yield* emit(g, { t:'ticket', p:i, amt:tl }); tl = 0; }
-        else {
+        // 요청 {type:'ticket', p, pos, toll} → true면 통행료 면제권 사용
+        let usedTicket = false;
+        if (p.freet > 0 && tl >= 100 && (yield { type:'ticket', p:i, pos, toll:tl }) !== false) { p.freet--; usedTicket = true; yield* emit(g, { t:'ticket', p:i, amt:tl, pos }); tl = 0; }
+        if (!usedTicket) {
           const canFree = canuse(g, i, 'free'), canHalf = canuse(g, i, 'half');
           if (canFree || canHalf) {
             const a = yield { type:'toll', p:i, pos, toll:tl, canFree, canHalf };
@@ -331,11 +357,13 @@ function* resolve(g, i, depth){
         }
         const trapped = g.trap[pos]; g.trap[pos] = 0;
         if (tl > 0 && !(yield* pay(g, i, tl, o, trapped ? 'trap' : 'toll'))) return;
-        if (TT[pos] === T.CITY && g.owner[pos] === o && g.level[pos] < 3 && canuse(g, i, 'take')) {
-          const cost = r10(g.invested[pos] * g.cfg.takeoverMult);
-          if (p.cash >= cost && (yield { type:'takeover', p:i, pos, cost, owner:o })) {
+        const ti = g.owner[pos] === o && p.alive ? takeInfo(g, i, pos) : null;
+        if (ti) {
+          const cost = ti.cost;
+          if (p.cash >= cost && (yield { type:'takeover', p:i, pos, cost, owner:o, ability: ti.ab })) {
             if (p.cash - cost >= 0) {
-              yield* useEv(g, i, 'take'); p.cash -= cost; g.p[o].cash += cost; g.owner[pos] = i; g.invested[pos] = cost; g.trap[pos] = 0;
+              if (ti.ab) yield* useEv(g, i, 'take');
+              p.cash -= cost; g.p[o].cash += cost; g.owner[pos] = i; g.invested[pos] = cost; g.trap[pos] = 0;
               yield* emit(g, { t:'takeover', p:i, from:o, pos, amt:cost });
               updateMono(g, i);
               yield* buyBuild(g, i, pos, false);
@@ -501,7 +529,7 @@ function rank(g){
 root.Engine = {
   NT, T, TT, TG, TILES, GROUP_COLORS, ABILITIES, AB_IDS, ANYTIME, CARDS, ISLAND, SPACE,
   newGame, play, rnd, d6, r10,
-  toll, landCost, buildCost, assets, isLast, isFirst, maxLevel, canuse, has, reserve, ownsMono, ownedCount,
+  toll, landCost, buildCost, assets, takeInfo, TOPLV, isLast, isFirst, maxLevel, canuse, has, reserve, ownsMono, ownedCount,
   lscore, stable, ev36, describeLanding, anytimeOptions, isFinal, pmult, tmult, rank
 };
 })(typeof window !== 'undefined' ? window : globalThis);

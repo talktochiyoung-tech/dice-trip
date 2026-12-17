@@ -6,8 +6,9 @@ const $ = id => document.getElementById(id);
 const fmt = n => (n < 0 ? '-' : '') + Math.abs(Math.round(n)).toLocaleString('ko-KR');
 const COLORS = ['#ef4444', '#3b82f6', '#22c55e', '#f59e0b'];
 const EMOJIS = ['🦁','🐰','🐯','🐣','🐶','🐱','🐼','🦊','🐸','🐵','🦄','🐻','🐧','🦖','🐙','🤖'];
-const BLD = ['🚩','🏠','🏢','🏨'];
-const BLD_NAME = ['땅','집','빌딩','호텔'];
+const BLD = ['🚩','🏠','🏢','🏨','🏛️'];
+const BLD_NAME = ['땅','집','빌딩','호텔','랜드마크'];
+const IC = t => window.Flags ? Flags.html(t.icon) : t.icon;
 const SAVE_KEY = 'dicetrip.save', SEAT_KEY = 'dicetrip.seats', PRESET_KEY = 'dicetrip.preset', PREF_KEY = 'dicetrip.prefs';
 
 const S = {
@@ -99,7 +100,7 @@ function openSettings(){
       ${num('tollMult','통행료 배율',0.1)}${num('tollCap','통행료 상한',100)}
       ${chk('abilities','능력 시스템')}${chk('attack','⚔️ 상대 대상 능력')}
       ${chk('festival','🎉 깜짝 축제')}${chk('debtMode','빚 허용 (탈락 없음)')}
-      ${chk('firstLapLimit','첫 바퀴 건설 제한')}${chk('monoOn','독점 통행료 ×1.5')}
+      ${chk('lapGate','바퀴마다 한 단계 (집→빌딩→호텔)')}${chk('landmark','🏛️ 랜드마크')}${chk('takeover','🤝 남의 땅 인수')}${num('takeBase','인수 값 배율',0.1)}${chk('monoOn','독점 통행료 ×1.5')}
       ${chk('voice','🔊 음성 안내')}${num('lastBonus','꼴찌 월급 보너스',50)}
     </div>
     <details style="text-align:left;margin-top:12px"><summary style="font-weight:700;cursor:pointer">🔧 고급: 전체 숫자 (JSON)</summary>
@@ -260,7 +261,7 @@ function tileHTML(i){
   let h = '';
   if (o >= 0) h += `<div class="own"></div>`;
   if (t.type === E.T.CITY) h += `<div class="band" style="background:${E.GROUP_COLORS[t.group]}"></div>`;
-  h += `<div class="ic">${t.icon}</div><div class="nm">${t.name}</div>`;
+  h += `<div class="ic">${IC(t)}</div><div class="nm">${t.name}</div>`;
   if (t.type === E.T.CITY || t.type === E.T.TOUR) {
     h += o >= 0 ? `<div class="pr">${BLD[g.level[i]]}${fmt(E.toll(g, i))}</div>` : `<div class="pr">${fmt(E.landCost(g, i))}</div>`;
   } else if (t.type === E.T.FUNDGET) h += `<div class="pr">${fmt(g.fund)}</div>`;
@@ -308,7 +309,7 @@ function renderSide(){
       + (p.esc ? `<span class="tk">🛶×${p.esc}</span>` : '') + (p.freet ? `<span class="tk">🎫×${p.freet}</span>` : '');
     const st = [];
     if (!p.alive) st.push('😭 파산'); if (p.island) st.push(`🏝️ 섬 (${p.island}번 남음)`); if (p.space) st.push('🎈 열기구 대기');
-    if (p.sal3) st.push('💰 다음 월급 3배'); if (p.laps === 0 && c.firstLapLimit) st.push('1바퀴째: 집까지만');
+    if (p.sal3) st.push('💰 다음 월급 3배'); { const ml = E.maxLevel(g, k); if (ml < 3) st.push(`${p.laps + 1}바퀴째: ${BLD_NAME[ml]}까지`); }
     return `<div class="pc c-${CORN[k]} ${g.cur === k ? 'cur' : ''} ${p.alive ? '' : 'dead'}" id="pc${k}" style="--pc:${p.color}">
       <div class="top"><span class="em">${p.emoji}</span><span class="nm">${esc(p.name)}</span>${p.ai ? '🤖' : ''}<span class="rk r${rank.indexOf(k) + 1}">${rank.indexOf(k) + 1}등</span></div>
       <div class="money">${fmt(p.cash)}<small>총 ${fmt(E.assets(g, k))}</small></div>
@@ -376,12 +377,12 @@ function tileInfo(i){
   let body = '';
   if (t.type === E.T.CITY) {
     const p = c.groupPrices[t.group];
-    const rows = [0,1,2,3].map(l => `<div><span>${BLD[l]} ${BLD_NAME[l]}</span><b>${l ? '짓기 ' + fmt(E.buildCost(g, i, l)) + ' · ' : '사기 ' + fmt(E.landCost(g, i)) + ' · '}통행료 ${fmt(E.r10(p * c.tollTable[l]))}</b></div>`).join('');
-    body = `<p>같은 색 3칸: ${groupNames(t.group)} (다 가지면 통행료 ×${c.monoMult})</p><div class="rank">${rows}</div>`;
+    const rows = (c.landmark ? [0,1,2,3,4] : [0,1,2,3]).map(l => `<div><span>${BLD[l]} ${BLD_NAME[l]}</span><b>${l ? '짓기 ' + fmt(E.buildCost(g, i, l)) + ' · ' : '사기 ' + fmt(E.landCost(g, i)) + ' · '}통행료 ${fmt(E.r10(p * c.tollTable[l]))}</b></div>`).join('');
+    body = `<p>같은 색 3칸: ${groupNames(t.group)} (다 가지면 통행료 ×${c.monoMult})</p><div class="rank">${rows}</div><p>${c.lapGate ? '1바퀴째 집 · 2바퀴째 빌딩 · 3바퀴째부터 호텔까지 지어요. ' : ''}${c.landmark ? '🏛️ 랜드마크는 호텔이 있는 내 땅에 다시 오면 지어요. 랜드마크는 인수할 수 없어요.' : ''}${c.takeover ? ` 🤝 남의 땅에서 통행료를 내면 들인 돈의 ${c.takeBase}배로 사 올 수 있어요.` : ''}</p>`;
   } else if (t.type === E.T.TOUR) body = `<p>관광지 · 사기 ${fmt(E.landCost(g, i))} · 통행료는 주인이 가진 관광지 수 × ${c.tourToll}</p>`;
   else body = `<p>${({ [E.T.START]:`지나거나 서면 월급 +${c.salary}`, [E.T.KEY]:'행운 카드를 1장 뽑아요', [E.T.ISLAND]:`${c.islandTurns}번 쉬어요. 더블이 나오면 탈출`, [E.T.FUNDGET]:`저금통 돈을 다 가져가요 (지금 ${fmt(g.fund)})`, [E.T.SPACE]:'다음 차례에 가고 싶은 칸으로 날아가요', [E.T.FUNDPAY]:`저금통에 ${c.fundPay}을 넣어요` })[t.type]}</p>`;
   const own = o >= 0 ? `<p style="color:${g.p[o].color};font-weight:700">${g.p[o].emoji} ${esc(g.p[o].name)}의 땅 · 지금 통행료 ${fmt(E.toll(g, i))}${g.trap[i] ? ' · 🪤 함정!' : ''}</p>` : '';
-  openModal(`<h2>${t.icon} ${t.name}</h2>${own}${body}<div class="mrow"><button class="big go" id="tOk">닫기</button></div>`);
+  openModal(`<h2>${IC(t)} ${t.name}</h2>${own}${body}<div class="mrow"><button class="big go" id="tOk">닫기</button></div>`);
   $('tOk').onclick = closeModal; $('modal').onclick = e => { if (e.target === $('modal')) { $('modal').onclick = null; closeModal(); } };
 }
 function pickTile(list, prompt, cancelable){
@@ -398,7 +399,7 @@ function pickTile(list, prompt, cancelable){
 }
 function destText(k, pos, passStart){
   const d = E.describeLanding(S.g, k, pos);
-  return `${TILES[pos].icon} ${TILES[pos].name}<small>${d.icon} ${d.text}${passStart ? ' · 🏁월급' : ''}</small>`;
+  return `${IC(TILES[pos])} ${TILES[pos].name}<small>${d.icon} ${d.text}${passStart ? ' · 🏁월급' : ''}</small>`;
 }
 const destCls = (k, pos) => { const d = E.describeLanding(S.g, k, pos); return d.bad ? 'bad' : d.good ? 'good' : ''; };
 
@@ -488,9 +489,15 @@ async function ask(q){
       if (q.canHalf) opts.push({ html:`✂️ 반값 통행료<small>-${fmt(E.r10(t * 0.5))}</small>`, val:'half', cls:'ab good' });
       return choose(opts);
     }
-    case 'takeover': {
-      await say(`🤝 인수 능력! ${eul(TILES[q.pos].name)} ${fmt(q.cost)}에 가져올까요?`, 0, true);
-      return choose([{ html:`🤝 가져오기<small>-${fmt(q.cost)}</small>`, val:true, cls:'main' }, { html:'아니요', val:false }]);
+    case 'takeover': return askTakeover(q);
+    case 'ticket': {
+      await say(`🎫 통행료 면제권이 있어요! 통행료 ${fmt(q.toll)}`, 0, true);
+      return choose([{ html:`🎫 면제권 쓰기<small>통행료 ${fmt(q.toll)} → 0</small>`, val:true, cls:'main' }, { html:`그냥 내기<small>-${fmt(q.toll)} · 면제권은 남겨요</small>`, val:false }]);
+    }
+    case 'sell': {
+      await say(`😥 돈이 ${fmt(q.need)} 모자라요! 팔 땅을 골라요 (반값에 팔려요)`, 0, true);
+      const opts = q.options.slice().sort((x, y) => g.invested[x] - g.invested[y]).map(i => ({ html:`${BLD[g.level[i]]} ${IC(TILES[i])} ${TILES[i].name}<small>+${fmt(Math.floor(g.invested[i] / 2))}</small>`, val:i, hl:i, cls: i === q.cheap ? 'good' : '' }));
+      return choose(opts);
     }
   }
   return null;
@@ -524,7 +531,7 @@ async function anytimeTarget(k, ab){
       const others = g.p.map((q, j) => j).filter(j => j !== k && g.p[j].alive && !g.p[j].island);
       if (!others.length) { await say('바꿀 사람이 없어요', 1200); return null; }
       await say('🔀 누구랑 자리를 바꿀까요?', 0, true);
-      const j = await choose(others.map(j => ({ html:`${g.p[j].emoji} ${esc(g.p[j].name)}<small>${TILES[g.p[j].pos].icon} ${TILES[g.p[j].pos].name}</small>`, val:j, hl:g.p[j].pos })).concat([{ html:'↩ 취소', val:null, cls:'warn' }]));
+      const j = await choose(others.map(j => ({ html:`${g.p[j].emoji} ${esc(g.p[j].name)}<small>${IC(TILES[g.p[j].pos])} ${TILES[g.p[j].pos].name}</small>`, val:j, hl:g.p[j].pos })).concat([{ html:'↩ 취소', val:null, cls:'warn' }]));
       return j == null ? null : { ab, j };
     }
     case 'swapland': {
@@ -545,20 +552,20 @@ async function anytimeTarget(k, ab){
 function askBuy(q){
   const g = S.g, k = q.p, p = g.p[k], pos = q.pos, t = TILES[pos];
   const cur = q.isnew ? -1 : g.level[pos];
-  const isTour = E.TT[pos] === E.T.TOUR, maxAll = isTour ? 0 : 3;
+  const isTour = E.TT[pos] === E.T.TOUR, maxAll = isTour ? 0 : E.TOPLV(g);
   const top = Math.min(maxAll, q.canTurbo ? 3 : q.maxl);
   const stepCost = l => l === 0 ? E.landCost(g, pos) : E.buildCost(g, pos, l);
   const cum = l => { let v = 0; for (let x = cur + 1; x <= l; x++) v += stepCost(x); return v; };
-  const sale = q.canSale && q.maxl === 3;
+  const sale = q.canSale && q.maxl >= 3;
   if (top <= cur && !sale) return Promise.resolve({ target:-1 });
-  const head = `${t.icon} ${t.name}`;
+  const head = `${IC(t)} ${t.name}`;
   if (p.cash < cum(cur + 1) && !sale) return say(`${head}: 돈이 모자라서 못 사요 😢`, 1400, true).then(() => ({ target:-1 }));
   const tollAt = l => { const so = g.owner[pos], sl = g.level[pos]; g.owner[pos] = k; g.level[pos] = l; try { return E.toll(g, pos); } finally { g.owner[pos] = so; g.level[pos] = sl; } };
-  let sel = cur; for (let l = cur + 1; l <= Math.min(top, q.maxl); l++) if (p.cash >= cum(l)) sel = l;
-  if (sel === cur && top > q.maxl && p.cash >= cum(cur + 1)) sel = cur + 1;
+  // 처음엔 한 단계만 골라 두고, 더 지을지는 직접 눌러서 정해요
+  let sel = p.cash >= cum(cur + 1) && cur + 1 <= top ? cur + 1 : cur;
   hl([pos]);
   speak(q.isnew ? `${eul(t.name)} 살까요?` : `${t.name}에 더 지을까요?`);
-  say(q.isnew ? `🛒 ${t.icon} ${eul(t.name)} 살까요?` : `🏗️ ${head}에 더 지을까요?`, 0);
+  say(q.isnew ? `🛒 ${IC(t)} ${eul(t.name)} 살까요?` : `🏗️ ${head}에 더 지을까요?`, 0);
   return new Promise(res => {
     const gc = isTour ? '#0ea5e9' : E.GROUP_COLORS[t.group];
     const pic = l => { const u = S.v3 && window.Board3D.thumb ? window.Board3D.thumb(l, p.color) : ''; return u ? `<img src="${u}" alt="">` : `<div class="em2">${BLD[l]}</div>`; };
@@ -567,14 +574,15 @@ function askBuy(q){
       for (let l = 0; l <= maxAll; l++) {
         const have = l <= cur, lock = l > top, turbo = !lock && l > q.maxl, poor = !have && p.cash < cum(l);
         const cls = ['lv', have ? 'have' : '', l <= sel && !have ? 'on' : '', lock ? 'lock' : '', poor ? 'poor' : ''].join(' ');
-        const tag = lock ? `<div class="tag">🔒 ${cur < 0 && q.maxl === 0 ? '못 지어요' : '2바퀴째부터'}</div>` : turbo ? `<div class="tag turbo">🚀 초고속 건설</div>` : '';
+        const why = l === 4 ? '호텔 다음에' : g.cfg.lapGate ? `${l}바퀴째부터` : '2바퀴째부터';
+        const tag = lock ? `<div class="tag">🔒 ${why}</div>` : turbo ? `<div class="tag turbo">🚀 초고속 건설</div>` : '';
         cards.push(`<button class="${cls}" data-l="${l}"><i class="chk"></i><b>${isTour ? '관광지' : BLD_NAME[l]}</b>${pic(l)}${tag}<div class="cost">${have ? '가지고 있어요' : '🪙 ' + fmt(stepCost(l))}</div></button>`);
       }
       const pay = sel > cur ? cum(sel) : 0;
-      openModal(`<div class="buy"><div class="buy-head" style="--gc:${gc}"><span class="fl">${t.icon}</span>${esc(t.name)}</div>
+      openModal(`<div class="buy"><div class="buy-head" style="--gc:${gc}"><span class="fl">${IC(t)}</span>${esc(t.name)}</div>
         <div class="lvls">${cards.join('')}</div>
         <div class="buy-sum"><span>통행료</span><b class="tl">${sel >= 0 ? fmt(tollAt(sel)) : '-'}</b><span>낼 돈</span><b class="pay">${fmt(pay)}</b><span>남는 돈</span><b class="left">${fmt(p.cash - pay)}</b></div>
-        ${q.maxl === 1 && !q.canTurbo && !isTour ? '<p>첫 바퀴엔 집까지만 지을 수 있어요</p>' : ''}
+        ${q.maxl < 3 && !q.canTurbo && !isTour ? `<p>${p.laps + 1}바퀴째라 ${BLD_NAME[q.maxl]}까지 지을 수 있어요. 바퀴를 돌수록 더 높이 지어요!</p>` : ''}${q.maxl === 4 ? '<p>🏛️ 랜드마크를 세우면 아무도 인수할 수 없어요!</p>' : ''}
         <div class="mrow"><button class="gbtn yes" id="bYes" ${sel > cur ? '' : 'disabled'}>${q.isnew ? '🛒 사기' : '🏗️ 짓기'}</button><button class="gbtn no" id="bNo">안 살래요</button></div>
         ${sale ? '<div class="mrow"><button class="gbtn sale" id="bSale">🎁 공짜 건설 능력으로 호텔까지 공짜!</button></div>' : ''}</div>`);
       $('modalBox').querySelectorAll('.lv').forEach(el => el.onclick = () => {
@@ -589,6 +597,30 @@ function askBuy(q){
     };
     draw();
   });
+}
+function askTakeover(q){
+  const g = S.g, k = q.p, p = g.p[k], t = TILES[q.pos], o = g.p[q.owner];
+  hl([q.pos]); speak(`${t.name}, 인수할까요?`);
+  say(`🤝 ${IC(t)} ${eul(t.name)} 사 올까요?`, 0);
+  return new Promise(res => {
+    const gc = E.GROUP_COLORS[t.group], lv = g.level[q.pos];
+    const u = S.v3 && window.Board3D.thumb ? window.Board3D.thumb(lv, p.color) : '';
+    openModal(`<div class="buy"><div class="buy-head" style="--gc:${gc}"><span class="fl">${IC(t)}</span>${esc(t.name)} 인수</div>
+      <p>${o.emoji} ${esc(o.name)}의 ${BLD_NAME[lv]}${lv ? '' : '만 있는 땅'}이에요. 사 오면 내 땅이 되고, 바로 더 지을 수도 있어요.</p>
+      <div class="lvls"><div class="lv on"><i class="chk"></i><b>${BLD_NAME[lv]}</b>${u ? `<img src="${u}" alt="">` : `<div class="em2">${BLD[lv]}</div>`}<div class="cost">🪙 ${fmt(q.cost)}</div></div></div>
+      <div class="buy-sum"><span>인수 값</span><b class="pay">${fmt(q.cost)}</b><span>${q.ability ? '🤝 싸게 인수 능력' : '들인 돈의'}</span><b class="tl">×${q.ability ? g.cfg.takeoverMult : g.cfg.takeBase}</b><span>남는 돈</span><b class="left">${fmt(p.cash - q.cost)}</b></div>
+      <div class="mrow"><button class="gbtn yes" id="bYes">🤝 사 오기</button><button class="gbtn no" id="bNo">안 할래요</button></div></div>`);
+    const done = v => { snd(v ? 'ok' : 'tap'); closeModal(); hl([]); res(v); };
+    $('bYes').onclick = () => done(true); $('bNo').onclick = () => done(false);
+  });
+}
+// 큰 알림 카드 (능력·면제권·인수처럼 놓치기 쉬운 일). 누르면 바로 넘어가요
+function bigToast(icon, title, sub, ms){
+  if (S.replaying) return Promise.resolve();
+  const el = document.createElement('div'); el.className = 'btoast';
+  el.innerHTML = `<div class="ic">${icon}</div><b>${title}</b>${sub ? `<span>${sub}</span>` : ''}`;
+  document.body.appendChild(el);
+  return Promise.race([wait(ms), new Promise(r => el.onclick = r)]).then(() => { el.classList.add('out'); setTimeout(() => el.remove(), 250); });
 }
 function askGain(q){
   const g = S.g, p = g.p[q.p];
@@ -673,10 +705,10 @@ async function showEvent(ev){
       await say(`💸 ${who(k)}${to} ${fmt(ev.amt)} <small>${why}</small>`, ev.why === 'toll' || ev.why === 'trap' ? 1100 : 700, ev.why === 'toll' || ev.why === 'trap' ? `통행료 ${ev.amt}` : false);
       break;
     }
-    case 'sell': render(); await say(`🏦 돈이 모자라서 ${eul(TILES[ev.pos].name)} 반값에 팔았어요 (+${fmt(ev.amt)})`, 1200, true); break;
+    case 'sell': snd('coinOut'); render(); await bigToast('🏦', `${who(k)}: ${TILES[ev.pos].name} 팔았어요`, `돈이 모자라서 반값 +${fmt(ev.amt)}`, 1600); break;
     case 'bankrupt': snd('bankrupt'); render(); await say(`😭 ${who(k)} 파산!`, 2000, true); break;
-    case 'ticket': render(); await say('🎫 통행료 면제권으로 공짜!', 1000, true); break;
-    case 'ability': snd('ability'); render(); await say(`✨ ${who(k)}: ${AB[ev.ab].icon} ${AB[ev.ab].name}!`, 1000, `${AB[ev.ab].name}`); break;
+    case 'ticket': snd('ability'); render(); speak('통행료 면제권 사용'); await bigToast('🎫', `${who(k)}: 통행료 면제권!`, `${ev.pos != null ? IC(TILES[ev.pos]) + ' ' + TILES[ev.pos].name + ' · ' : ''}통행료 ${fmt(ev.amt)} → 0`, 2200); break;
+    case 'ability': snd('ability'); render(); speak(AB[ev.ab].name); await bigToast(AB[ev.ab].icon, `${who(k)}: ${AB[ev.ab].name}!`, AB[ev.ab].desc, 1700); break;
     case 'gainCash': render(); floatAt(k, ev.amt); snd('coinIn'); coins(null, k, 4); break;
     case 'card': {
       const cd = E.CARDS[ev.card];
@@ -690,7 +722,7 @@ async function showEvent(ev){
     case 'trap': snd('trap'); render(); await say(`🪤 ${TILES[ev.pos].name}에 함정을 놓았어요`, 900); break;
     case 'swappos': if (S.v3) window.Board3D.view('overview'); render(); await say(`🔀 ${who(k)} ↔ ${who(ev.j)} 자리 바꾸기!`, 1100); break;
     case 'swapland': render(); await say(`🏳️ ${who(k)}: ${TILES[ev.t2].name} ↔ ${TILES[ev.t1].name} 땅 교환!`, 1300); break;
-    case 'takeover': render(); await say(`🤝 ${who(k)}: ${TILES[ev.pos].name} 인수!`, 1100); break;
+    case 'takeover': snd('buy'); render(); coins(k, ev.from, 8); speak(`${TILES[ev.pos].name} 인수`); await bigToast('🤝', `${who(k)}: ${IC(TILES[ev.pos])} ${TILES[ev.pos].name} 인수!`, `${who(ev.from)}에게 ${fmt(ev.amt)}을 주고 사 왔어요`, 2000); break;
     case 'island': snd('island'); render(); await say(`🏝️ 모래섬! ${g.cfg.islandTurns}번 쉬어요`, 1100, true); break;
     case 'escape': render(); await say({ ticket:'🛶 탈출권으로 탈출!', pay:`💰 ${ev.amt} 내고 탈출!`, double:'🎉 더블! 섬 탈출!' }[ev.how], 900, true); break;
     case 'stay': render(); await say(`🏝️ 아직 섬이에요 (${ev.left}번 남음)`, 900); break;
@@ -756,7 +788,10 @@ $('btnView').onclick = () => { prefs.flat = !prefs.flat; savePrefs(); updateSide
 $('btnHelp').onclick = () => {
   openModal(`<h2>❓ 어떻게 해요?</h2><div class="help"><ul>
     <li>🎲 주사위를 굴려서 앞으로 가요. <b>더블</b>이면 한 번 더! (3번 연속이면 🏝️ 모래섬)</li>
-    <li>🛒 주인 없는 땅에 서면 살 수 있어요. 내 땅에 다시 오면 🏠집 → 🏢빌딩 → 🏨호텔을 지어요. (첫 바퀴엔 집까지만)</li>
+    <li>🛒 주인 없는 땅에 서면 살 수 있어요. 내 땅에 다시 오면 🏠집 → 🏢빌딩 → 🏨호텔을 지어요. (1바퀴째 집 · 2바퀴째 빌딩 · 3바퀴째부터 호텔)</li>
+    <li>🏛️ 호텔이 있는 내 땅에 또 오면 랜드마크! 통행료가 아주 비싸고, 아무도 인수할 수 없어요.</li>
+    <li>🤝 남의 땅에서 통행료를 내면, 그 땅에 들인 돈의 2배를 주고 사 올 수 있어요.</li>
+    <li>😥 돈이 모자라면 팔 땅을 직접 골라요 (반값에 팔려요).</li>
     <li>💸 남의 땅에 서면 통행료를 내요. 같은 색 3칸을 다 가지면 통행료 ×1.5!</li>
     <li>🏁 출발을 지나면 월급 +${S.g ? S.g.cfg.salary : 200}. 꼴찌는 보너스, 1등은 월급을 🐷 저금통에 기부해요.</li>
     <li>🐷 저금통 깨기 칸에 서면 저금통 돈을 다 가져가요.</li>

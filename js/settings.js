@@ -8,7 +8,11 @@ const DEFAULTS = {
   salary: 200,            // 월급
   turnLimit: 20,          // 0 = 끔
   maxRounds: 300,         // 턴 제한이 꺼져 있을 때 안전장치
-  firstLapLimit: true,    // 첫 바퀴엔 땅+집까지만
+  firstLapLimit: true,    // 첫 바퀴엔 땅+집까지만 (lapGate가 꺼져 있을 때)
+  lapGate: true,          // 바퀴마다 한 단계: 1바퀴째 집 · 2바퀴째 빌딩 · 3바퀴째부터 호텔
+  landmark: true,         // 🏛️ 호텔 위에 랜드마크 (인수 안 됨)
+  takeover: true,         // 🤝 통행료를 낸 뒤 남의 땅을 사 오기 (랜드마크 빼고)
+  takeBase: 2.0,          // 인수 값 = 그 땅에 들인 돈 × 이 배율 ('싸게 인수' 능력은 takeoverMult)
   abilities: true,
   abilityEvery: 1,        // 몇 바퀴마다 능력
   attack: true,           // ⚔️ 상대 대상 능력
@@ -22,8 +26,8 @@ const DEFAULTS = {
   tollMult: 1.0, tollCap: 1500,
   cheapTollMult: 1.0,     // 1~3그룹 통행료 배율 (미확정 항목)
   groupPrices: [40, 60, 80, 100, 120, 150, 180, 220],
-  buildMult: [0.5, 1.0, 1.5],        // 집, 빌딩, 호텔 건설비 (땅값 배율)
-  tollTable: [0.3, 1.0, 2.0, 3.5],   // 땅, 집, 빌딩, 호텔 통행료
+  buildMult: [0.5, 1.0, 1.5, 2.5],        // 집, 빌딩, 호텔, 랜드마크 건설비 (땅값 배율)
+  tollTable: [0.3, 1.0, 2.0, 3.5, 5.5],   // 땅, 집, 빌딩, 호텔, 랜드마크 통행료
   tourPrice: 150, tourToll: 80,
   fundPay: 150,
   takeoverMult: 1.5,
@@ -43,7 +47,7 @@ const DEFAULTS = {
 const PRESETS = {
   official: { label: '정식', icon: '🏆', desc: '20라운드 · 시뮬레이션으로 맞춘 기본 규칙', set: {} },
   quick:    { label: '빠른 게임', icon: '⚡', desc: '15라운드 · 시작 1,500 · 통행료 ×1.5', set: { startCash: 1500, turnLimit: 15, tollMult: 1.5 } },
-  kid6:     { label: '6살 모드', icon: '🧸', desc: '15라운드 · 빚 허용(탈락 없음) · ⚔️ 능력 끔 · 음성', set: { turnLimit: 15, attack: false, debtMode: true, elimOn: false, voice: true } },
+  kid6:     { label: '6살 모드', icon: '🧸', desc: '15라운드 · 빚 허용(탈락 없음) · ⚔️ 능력·인수 끔 · 음성', set: { turnLimit: 15, attack: false, debtMode: true, elimOn: false, voice: true, takeover: false } },
   mine:     { label: '내 프리셋', icon: '⭐', desc: '내가 저장한 설정', set: null }
 };
 const KEY = 'dicetrip.mypreset';

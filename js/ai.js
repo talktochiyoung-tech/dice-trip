@@ -69,7 +69,17 @@ function answer(g, req){
       if (req.canHalf && req.toll >= lim) return 'half';
       return null;
     }
-    case 'takeover': return g.invested[req.pos] >= (p.smart ? 100 : 0) && p.cash - req.cost >= E.reserve(g, i);
+    case 'takeover': {
+      // 능력으로 싸게 살 때는 예전처럼. 기본 인수(2배)는 같은 색을 다 모으게 되거나 통행료가 클 때만
+      if (req.ability) return g.invested[req.pos] >= (p.smart ? 100 : 0) && p.cash - req.cost >= E.reserve(g, i);
+      if (!p.smart) return p.cash - req.cost >= 0 && (g.round + req.pos) % 4 === 0;
+      if (p.cash - req.cost < E.reserve(g, i) * 2) return false;
+      const gr = E.TG[req.pos]; let mine = 0, all = 0;
+      for (let k = 0; k < E.NT; k++) if (E.TT[k] === E.T.CITY && E.TG[k] === gr) { all++; if (g.owner[k] === i) mine++; }
+      return mine === all - 1 || g.level[req.pos] >= 2;
+    }
+    case 'ticket': return true;
+    case 'sell': return req.cheap;
   }
   return null;
 }

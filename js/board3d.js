@@ -105,7 +105,7 @@ function drawTile(tl, g){
       fitText(ctx, pr, L - 24, 50); outlined(ctx, pr, L / 2, D - band / 2 + 2, '#fff', 'rgba(0,0,0,.45)', 8);
       const nm = SHORT[t.name] || t.name;
       fitText(ctx, nm, L - 18, 54); outlined(ctx, nm, L / 2, D - band - 44, '#1e293b', '#fff', 10);
-      if (o < 0) { ctx.font = `80px ${FONT}`; ctx.fillText(t.icon, L / 2, D * .3); }
+      if (o < 0) { const cd = window.Flags && Flags.code(t.icon); if (!(cd && Flags.draw(ctx, cd, L / 2 - 60, D * .3 - 40, 120))) { ctx.font = `80px ${FONT}`; ctx.fillText(t.icon, L / 2, D * .3); } }
       if (o >= 0) { ctx.strokeStyle = g.p[o].color; ctx.lineWidth = 14; ctx.strokeRect(7, 7, L - 14, D - band - 7); }
     } else if (ty === E.T.KEY) {
       ctx.font = `110px ${FONT}`; ctx.fillText('🍀', L / 2, D * .38);
@@ -238,6 +238,19 @@ function building(level, color){
     const ant = new THREE.Mesh(new THREE.CylinderGeometry(.01, .01, .22, 6), mat('#94a3b8')); ant.position.set(-.12, Y + .94, 0); g.add(ant);
     const tip = new THREE.Mesh(new THREE.SphereGeometry(.025, 8, 6), mat('#ef4444', { emissive: '#ef4444', emissiveIntensity: .6 })); tip.position.set(-.12, Y + 1.05, 0); g.add(tip);
     g.add(box(.12, .14, .01, mat('#334155'), -.12, Y, .171));
+  } else if (level === 4) { // 랜드마크: 계단 받침 위 큰 탑과 금빛 돔
+    const marble = mat('#fbf7ef', { roughness: .35 });
+    for (let k = 0; k < 3; k++) g.add(box(.8 - k * .12, .06, .56 - k * .08, k === 1 ? own : marble, 0, Y + k * .06));
+    const body = walls(.36, .9, .3, 2, 6, '#fff7e6', color); body.position.y = Y + .18 + .45; g.add(body);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const col = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .9, 10), marble); col.position.set(sx * .2, Y + .63, sz * .17); g.add(col); }
+    g.add(box(.48, .06, .42, own, 0, Y + 1.08));
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(.15, .17, .18, 16), marble); drum.position.y = Y + 1.23; g.add(drum);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(.17, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), gold); dome.position.y = Y + 1.32; g.add(dome);
+    const sp = new THREE.Mesh(new THREE.ConeGeometry(.035, .32, 10), gold); sp.position.y = Y + 1.62; g.add(sp);
+    for (const sx of [-1, 1]) { const tw = new THREE.Mesh(new THREE.CylinderGeometry(.06, .07, .5, 10), marble); tw.position.set(sx * .33, Y + .43, .12); g.add(tw);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(.08, .16, 10), own); cap.position.set(sx * .33, Y + .76, .12); g.add(cap); }
+    const star = new THREE.Mesh(new THREE.OctahedronGeometry(.09), mat('#fde047', { emissive: '#facc15', emissiveIntensity: 1 })); star.position.y = Y + 1.86; g.add(star); g.userData.star = star;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(.5, .018, 8, 40), mat('#fde047', { emissive: '#facc15', emissiveIntensity: .9, transparent: true, opacity: .8 })); ring.rotation.x = Math.PI / 2; ring.position.y = Y + .3; g.add(ring); g.userData.halo = ring;
   } else {
     const t = walls(.4, 1.1, .4, 3, 9, '#fffaf0', color); t.position.y = Y + .55; g.add(t);
     for (const s of [-1, 1]) { const w = walls(.26, .5, .32, 2, 4, '#fffaf0', color); w.position.set(s * .32, Y + .25, .02); g.add(w); g.add(box(.3, .04, .36, own, s * .32, Y + .5, .02)); }
@@ -413,7 +426,7 @@ function init(container, g, onTile){
   } else if (renderer.domElement.parentNode !== container) container.appendChild(renderer.domElement);
   toks.forEach(t => scene.remove(t)); toks = [];
   g.p.forEach((p, k) => { const t = pawn(p); t.userData.k = k; scene.add(t); toks.push(t); });
-  tiles.forEach(t => { t.sig = ''; t.bldSig = ''; });
+  tiles.forEach(t => { if (t.bld) scene.remove(t.bld); t.bld = null; t.sig = ''; t.bldSig = ''; });
   dice.forEach(d => d.visible = false);
   pickSet = new Set(); hlSet = new Set(); curTok = -1; refreshFrames();
   cam.mode = 'overview';
@@ -591,7 +604,7 @@ function thumb(level, color){
       thumbC = new THREE.OrthographicCamera(-.75, .75, .75, -.75, .1, 50); thumbC.position.set(...CAM_DIR).normalize().multiplyScalar(10);
     }
     const b = building(level, color); thumbS.add(b);
-    const hgt = [.75, .7, 1.1, 1.7][level]; thumbC.position.set(...CAM_DIR).normalize().multiplyScalar(10).add(new THREE.Vector3(0, hgt * .42, 0));
+    const hgt = [.75, .7, 1.1, 1.7, 2][level]; thumbC.position.set(...CAM_DIR).normalize().multiplyScalar(10).add(new THREE.Vector3(0, hgt * .42, 0));
     thumbC.lookAt(0, hgt * .42, 0); const s = .25 + hgt * .45; Object.assign(thumbC, { left:-s, right:s, top:s, bottom:-s }); thumbC.updateProjectionMatrix();
     thumbR.render(thumbS, thumbC); const url = thumbR.domElement.toDataURL('image/png'); thumbS.remove(b);
     return THUMBS[key] = url;
@@ -630,7 +643,7 @@ function loop(){
     tl.mesh.position.y = tl.lift; tl.frame.position.y = TOP + .006 + tl.lift;
     if (tl.fest) tl.topM.emissive.setRGB(.25 * (pulse + .2), .12 * (pulse + .2), 0);
     if (tl.prop) { if (tl.prop.userData.bob) tl.prop.position.y = TOP + Math.sin(t * 1.6) * .08; if (tl.prop.userData.spin) tl.prop.userData.spin.rotation.z = t * 3; }
-    if (tl.bld) { if (tl.bld.userData.star) tl.bld.userData.star.rotation.y = t * 2; if (tl.bld.userData.flag) tl.bld.userData.flag.rotation.y = Math.sin(t * 3 + tl.i) * .25; }
+    if (tl.bld) { if (tl.bld.userData.star) tl.bld.userData.star.rotation.y = t * 2; if (tl.bld.userData.halo) { const h = tl.bld.userData.halo; h.position.y = .2 + (t * .5 % 1) * 1.4; h.material.opacity = .8 * (1 - (t * .5 % 1)); } if (tl.bld.userData.flag) tl.bld.userData.flag.rotation.y = Math.sin(t * 3 + tl.i) * .25; }
   }
   updateCam(now);
   renderer.render(scene, camera);
