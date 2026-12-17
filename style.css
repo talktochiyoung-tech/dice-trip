@@ -271,3 +271,14 @@ img.flag{height:1.05em;width:auto;vertical-align:-.15em;border-radius:3px}
 .btoast span{font-size:18px;color:#7a4a1c;font-weight:700}
 .btoast.out{opacity:0;transition:opacity .25s}
 @keyframes pop{from{transform:translate(-50%,-50%) scale(.4);opacity:0}to{transform:translate(-50%,-50%) scale(1);opacity:1}}
+
+/* 능력 카드 버튼 */
+.opt .abi{font-style:normal;display:grid;place-items:center;flex:none}
+.opt .abt{display:flex;flex-direction:column;align-items:flex-start;text-align:left;line-height:1.15}
+.opt:has(.abi){flex-direction:row;gap:10px}
+.g3d .opt.ab:has(.abi){padding:7px 16px 7px 7px;min-width:0;max-width:280px;border-radius:20px;background:linear-gradient(#fbf7ff,#e4d6ff);box-shadow:0 5px 0 #8c6bd8,0 9px 16px rgba(60,20,120,.3),inset 0 2px 0 #fff}
+.g3d .opt .abi{width:50px;height:50px;border-radius:15px;font-size:30px;background:linear-gradient(#a78bfa,#7c3aed);box-shadow:inset 0 2px 0 rgba(255,255,255,.45),0 2px 0 #5b21b6}
+.g3d .opt .abt b{font-family:Jua,sans-serif;font-weight:400;font-size:21px;color:#3b0764;white-space:nowrap}
+.g3d .opt .abt small{font-size:13px;color:#6d28d9;font-weight:700;margin-top:2px}
+.g3d .abrow{gap:12px 14px;padding:8px 14px 14px}
+.g3d .abrow .lbl{font-family:Jua,sans-serif;font-size:17px;letter-spacing:.5px}

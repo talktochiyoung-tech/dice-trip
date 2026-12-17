@@ -9,6 +9,8 @@ const EMOJIS = ['🦁','🐰','🐯','🐣','🐶','🐱','🐼','🦊','🐸','
 const BLD = ['🚩','🏠','🏢','🏨','🏛️'];
 const BLD_NAME = ['땅','집','빌딩','호텔','랜드마크'];
 const LMN = pos => (window.Board3D && Board3D.landmarkName && Board3D.landmarkName(pos)) || '랜드마크';
+// 능력 버튼: 아이콘 칸 + 이름 + 짧은 설명
+const abHTML = (a, extra) => `<i class="abi">${AB[a].icon}</i><span class="abt"><b>${AB[a].name}</b><small>${AB[a].desc}${extra || ''}</small></span>`;
 const IC = t => window.Flags ? Flags.html(t.icon) : t.icon;
 const SAVE_KEY = 'dicetrip.save', SEAT_KEY = 'dicetrip.seats', PRESET_KEY = 'dicetrip.preset', PREF_KEY = 'dicetrip.prefs';
 
@@ -416,8 +418,8 @@ async function ask(q){
         const opts = [];
         if (!onHold) opts.push({ html:'🎲 굴리기', val:{ roll:null }, cls:'main' });
         else opts.push({ html:'다음 ▶', val:{ roll:null }, cls:'main' });
-        q.options.forEach(a => opts.push({ html:`${AB[a].icon} ${AB[a].name}<small>${AB[a].desc}</small>`, val:{ ab:a }, cls:'ab', row:'✨ 능력 쓰기 (한 차례에 1장)' }));
-        if (!onHold) preOptions(k).forEach(a => opts.push({ html:`${AB[a].icon} ${AB[a].name}<small>${AB[a].desc}</small>`, val:{ roll:a }, cls:'ab', row:'✨ 능력 쓰기 (한 차례에 1장)' }));
+        q.options.forEach(a => opts.push({ html:abHTML(a), val:{ ab:a }, cls:'ab', row:'✨ 능력 쓰기 (한 차례에 1장)' }));
+        if (!onHold) preOptions(k).forEach(a => opts.push({ html:abHTML(a), val:{ roll:a }, cls:'ab', row:'✨ 능력 쓰기 (한 차례에 1장)' }));
         speak(`${p.name} 차례`);
         await say(onHold ? (p.island ? '🏝️ 모래섬에 있어요' : '🎈 열기구를 탔어요') : '주사위를 굴려요!', 0);
         const v = await choose(opts);
@@ -430,7 +432,7 @@ async function ask(q){
       if (S.pending && S.pending.p === k) { const v = S.pending.v; S.pending = null; return q.options.includes(v) ? v : null; }
       S.pending = null;
       const opts = [{ html: q.dcount ? '🎲 한 번 더 굴리기' : '🎲 굴리기', val:null, cls:'main' }];
-      q.options.forEach(a => opts.push({ html:`${AB[a].icon} ${AB[a].name}<small>${AB[a].desc}${a === 'space' ? ' (' + c.ab.space + ')' : ''}</small>`, val:a, cls:'ab', row:'✨ 능력 쓰기' }));
+      q.options.forEach(a => opts.push({ html:abHTML(a, a === 'space' ? ' (' + c.ab.space + ')' : ''), val:a, cls:'ab', row:'✨ 능력 쓰기' }));
       if (opts.length === 1 && q.dcount) { await say('더블! 한 번 더 굴려요 🎲', 0, true); }
       return choose(opts);
     }
