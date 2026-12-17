@@ -37,7 +37,8 @@ let crashNote = '';
   }
   try { localStorage.removeItem(BOOT_KEY); } catch(e){}
 })();
-window.DT_LITE = (prefs.safe || 0) >= 1;
+// 우리집 앱(태블릿) 안에서는 처음부터 가벼운 3D로 (원래대로 누르면 safe=0으로 보통 3D)
+window.DT_LITE = (prefs.safe || 0) >= 1 || (/UrijipApp/.test(navigator.userAgent) && prefs.safe == null);
 function bootStage(st){ try { localStorage.setItem(BOOT_KEY, JSON.stringify({ stage: st, t: Date.now() })); } catch(e){} }
 // 직접 닫거나 다른 앱으로 가면 꺼진 게 아니에요 (꺼질 때는 이 이벤트가 안 와요)
 addEventListener('pagehide', () => bootStage('ok'));
