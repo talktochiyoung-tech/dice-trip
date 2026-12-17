@@ -45,6 +45,7 @@
 <!-- ===== 게임 화면 ===== -->
 <section id="game" class="screen hidden">
   <div id="boardWrap">
+    <div id="board3d"></div>
     <div id="board">
       <div id="center">
         <div id="banner"></div>
@@ -62,6 +63,7 @@
     <div class="side-btns">
       <button id="btnVoice" class="sbtn">🔇 음성</button>
       <button id="btnSpeed" class="sbtn">🐢 보통</button>
+      <button id="btnView" class="sbtn">🗺️ 2D로</button>
       <button id="btnHelp" class="sbtn">❓ 도움말</button>
       <button id="btnMenu" class="sbtn">🏠 그만</button>
     </div>
@@ -76,7 +78,13 @@
 <script src="js/settings.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/ai.js"></script>
-<script src="js/ui.js"></script>
+<script type="module">
+// 3D 보드(Three.js)를 먼저 불러오고, 안 되면 2D로 해요
+import('./js/board3d.js').catch(e => console.warn('3D 보드를 못 불러왔어요', e)).finally(() => {
+  const s = document.createElement('script'); s.src = 'js/ui.js'; document.body.appendChild(s);
+});
+</script>
+<script nomodule src="js/ui.js"></script>
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});</script>
 </body>
 </html>

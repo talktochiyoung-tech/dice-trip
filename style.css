@@ -166,3 +166,19 @@ textarea#json{width:100%;height:220px;font-family:ui-monospace,monospace;font-si
 .pad button{height:72px;border-radius:18px;background:#f1f5f9;font-family:Jua,sans-serif;font-size:32px;box-shadow:0 3px 0 #cbd5e1}
 .pad button.sm{font-size:20px}
 .pad button:active{transform:translateY(2px)}
+
+/* ---------- 3D 보드 ---------- */
+#board3d{display:none}
+.g3d #board{display:none}
+.g3d #boardWrap{--bs:min(calc(100dvh - 16px),calc(100vw - 300px));flex:1 1 auto;position:relative;min-width:0;border-radius:18px;overflow:hidden;background:radial-gradient(ellipse at 50% 40%,#e0f2fe 0%,#bfdbfe 55%,#93c5fd 100%)}
+.g3d #board3d{display:block;position:absolute;inset:0}
+.g3d #board3d canvas{display:block;touch-action:none}
+.g3d #banner{position:absolute;top:12px;left:14px;z-index:3;font-size:calc(var(--bs) * .036)}
+.g3d #center{position:absolute;left:50%;top:54%;transform:translate(-50%,-50%);width:min(56%,620px);max-height:60%;z-index:3;background:rgba(255,255,255,.9);border-radius:22px;box-shadow:0 8px 30px rgba(15,23,42,.25);padding:12px 14px;gap:8px;justify-content:center;backdrop-filter:blur(4px)}
+.g3d #center.empty{display:none}
+.g3d #diceRow{min-height:0}
+.g3d .die{width:calc(var(--bs) * .07);height:calc(var(--bs) * .07)}
+.g3d .opt{font-size:calc(var(--bs) * .02)}
+.g3d .opt.main{font-size:calc(var(--bs) * .032)}
+.g3d #msg{font-size:calc(var(--bs) * .026)}
+.side-btns{grid-template-columns:1fr 1fr 1fr}
